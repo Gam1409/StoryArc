@@ -101,7 +101,7 @@ describe('prompt templates carry the genre slot', () => {
 
     it('outline: the themes right after the creative direction and the author\'s answers, before the tier', () => {
         const text = read('generate-arc.txt');
-        assert.ok(text.includes('{{USER_DIRECTION}}\n\n{{AUTHOR_ANSWERS_BLOCK}}{{THEMES_BLOCK}}{{THREAD_BLOCK}}{{TIER_BLOCK}}'));
+        assert.ok(text.includes('{{USER_DIRECTION}}\n\n{{AUTHOR_ANSWERS_BLOCK}}{{THEMES_BLOCK}}{{TIER_BLOCK}}'));
         assert.equal(text.split('{{THEMES_BLOCK}}').length - 1, 1);
     });
 
@@ -109,19 +109,18 @@ describe('prompt templates carry the genre slot', () => {
         assert.equal(read('analyze-context.txt').includes('THEMES'), false);
     });
 
-    it('outline checklist: the genre binds the register only; no theme is a world fact', () => {
+    it('outline checklist: the genre binds the register only; themes are color only', () => {
         const text = read('generate-arc.txt');
-        assert.ok(text.includes('- [ ] If a GENRE block is given: the arc reads as that genre, and no single device (one kind of incident, gag, mishap or set piece) repeats across the secrets, pressures, triggers and clues\n'));
-        assert.ok(text.includes('- [ ] If a THEMES block is given: no theme is a world fact or the reason for a pressure, secret or trigger, and the `themes` field grows from the given themes where the story supports them\n'));
+        assert.ok(text.includes('GENRE (register only, no repeated single gag/device), THEMES (color only)'));
         assert.equal(text.includes('what its readers come for'), false);
     });
 
     it('outline schema: the author\'s themes seed the themes field', () => {
-        assert.ok(read('generate-arc.txt').includes('"themes": ["List 2-4 thematic currents this arc explores. When a THEMES block is given, grow them from the author\'s themes where the story supports them.'));
+        assert.ok(read('generate-arc.txt').includes('"themes": ["2-4 specific thematic currents (grown from THEMES block if given, never obligations)"]'));
     });
 
     it('outline: secrets are optional', () => {
-        assert.ok(read('generate-arc.txt').includes('- Use 0-5 secrets'));
+        assert.ok(read('generate-arc.txt').includes('Secrets (0–5; empty list is fine when no mystery fits)'));
     });
 });
 

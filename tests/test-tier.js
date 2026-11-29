@@ -69,7 +69,7 @@ describe('buildTierBlock', () => {
         assert.equal(text.includes('SAGA'), false);
         assert.equal(text.includes('whole roleplay'), false);
         assert.ok(text.includes('pressure is a standing force in the world'));
-        assert.ok(text.includes('names the on-screen moment at which the story shows it has reached a STATE; any scene may show it. Never a specific scene, place or encounter, never a tally of many scenes, never a chain of separate events.'));
+        assert.ok(text.includes('names ONE concrete on-screen moment meeting the milestone\'s full necessary bar; any scene may show it. Never a tally of many scenes, never a chain of separate events, and never a weak `or`-list'));
     });
 
     it('act and saga: milestones in story order, only the current one seen, one plot thread per arc', () => {
@@ -144,10 +144,10 @@ describe('milestone section — act / saga in normal focus', () => {
         assert.equal(text.includes('Old grudges resurface.'), false);
     });
 
-    it('puts the STANDING PRESSURE header above the one pressure and ends the section after it', () => {
+    it('puts the STANDING PRESSURE header above the one pressure and follows it with gated secrets, triggers and foreshadowing', () => {
         const text = withChatLength(10, () => buildInjection([makeAct()]));
         assert.ok(text.startsWith('[STORY ARC - NARRATIVE DIRECTION]\n\n=== ACT: "The Long Winter" ===\nPREMISE: The valley is starving and the guild is lying about it.\n\nSTANDING PRESSURE (the force at work'));
-        assert.ok(text.endsWith('STANDING PRESSURE (the force at work in this stretch of the story — let it colour scenes as a mood, a detail or a line in passing, and give that line only to a character the story has let know about it; it becomes an event — an arrival, an interruption, a new agenda — only when the user\'s character goes toward it or brings it up; do not resolve it; what the story has already established always wins over it):\nRations shrink week by week.\n\n[END STORY ARC]'));
+        assert.ok(text.includes('STANDING PRESSURE (the force at work in this stretch of the story — let it colour scenes as a mood, a detail or a line in passing, and give that line only to a character the story has let know about it; it becomes an event — an arrival, an interruption, a new agenda — only when the user\'s character goes toward it or brings it up; do not resolve it; what the story has already established always wins over it):\nRations shrink week by week.\n\nSECRETS'));
     });
 
     it('prints no PREMISE line for an act without a premise', () => {
@@ -172,14 +172,15 @@ describe('milestone section — act / saga in normal focus', () => {
         assert.equal(text.includes('The valley knows it will not last the winter.'), false);
     });
 
-    it('leaves out secrets, triggers and foreshadowing', () => {
+    it('includes phase-gated secrets, unfired triggers and unplanted foreshadowing in normal focus', () => {
         const text = withChatLength(10, () => buildInjection([makeAct()]));
-        assert.equal(text.includes('SECRETS'), false);
-        assert.equal(text.includes('The granary was emptied on purpose.'), false);
-        assert.equal(text.includes('TRIGGERS'), false);
-        assert.equal(text.includes('anyone counts the sacks'), false);
-        assert.equal(text.includes('FORESHADOWING'), false);
-        assert.equal(text.includes('Carts leave at night.'), false);
+        assert.ok(text.includes('SECRETS'));
+        assert.ok(text.includes('The granary was emptied on purpose.'));
+        assert.equal(text.includes('The guildmaster sold the grain.'), false, 'climax secret stays gated');
+        assert.ok(text.includes('TRIGGERS'));
+        assert.ok(text.includes('anyone counts the sacks'));
+        assert.ok(text.includes('FORESHADOWING'));
+        assert.ok(text.includes('Carts leave at night.'));
     });
 
     it('uses the saga header for a saga', () => {
@@ -227,5 +228,16 @@ describe('progress widget label', () => {
         assert.ok(saga.includes('aria-label="Milestones of '), saga);
         const episode = withChatLength(10, () => renderProgressDisplay([makeAct({ tier: 'episode' })]));
         assert.ok(episode.includes('aria-label="Scene beats of '), episode);
+    });
+
+    it('renders the readyToClose prompt with Re-plan and Close arc actions for an act whose milestones are done', () => {
+        const ready = makeAct({
+            readyToClose: true,
+            beats: makeAct().beats.map(beat => ({ ...beat, status: 'completed' })),
+        });
+        const html = withChatLength(10, () => renderProgressDisplay([ready]));
+        assert.ok(html.includes('All milestones reached. 2 secrets are still undisclosed.'), html);
+        assert.ok(html.includes('story-arc-stall-btn'), html);
+        assert.ok(html.includes('story-arc-close-arc-btn'), html);
     });
 });

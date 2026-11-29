@@ -58,10 +58,12 @@ describe('PLANT CHECK in the in-chat block', () => {
         assert.ok(text.includes('If the story has already shown this happen — "the van pulls away fast" — output exactly: <!-- [ARC_SIGNAL:epi00001:van_leaves:FIRED] -->'));
     });
 
-    it('lists nothing for a saga in normal focus, whose section shows no clues', () => {
-        const text = buildSignalInjection([makeEpisode({ tier: 'saga', estimatedLength: 800 })]);
-        assert.equal(text.includes('PLANT CHECK'), false);
-        assert.equal(text.includes('grey_van'), false);
+    it('lists clues and triggers for a saga in normal focus too (background hides them)', () => {
+        const normal = buildSignalInjection([makeEpisode({ tier: 'saga', focus: 'normal', estimatedLength: 800 })]);
+        assert.ok(normal.includes('PLANT CHECK'));
+        assert.ok(normal.includes('[ARC_SIGNAL:epi00001:grey_van:PLANTED]'));
+        const bg = buildSignalInjection([makeEpisode({ tier: 'saga', focus: 'background', estimatedLength: 800 })]);
+        assert.equal(bg.includes('PLANT CHECK'), false);
     });
 
     it('lists the clues of a spotlit saga', () => {
@@ -151,7 +153,7 @@ describe('queued marks keep the prompt byte-identical until a flush', () => {
         ]);
     });
 
-    it('lets a beat complete in the same message as a mark', async () => {
+    it('queues marks and ignores narrator COMPLETE markers in the same message', async () => {
         const arc = makeEpisode();
         store(arc);
         const { completedBeats } = await processSignalResults([
@@ -159,7 +161,7 @@ describe('queued marks keep the prompt byte-identical until a flush', () => {
             { arcId: 'epi00001', beatId: 'van_leaves', verb: 'FIRED' },
             { arcId: 'epi00001', beatId: 'first_look', verb: 'COMPLETE' },
         ], [arc], 5);
-        assert.deepEqual(completedBeats, ['first_look']);
+        assert.deepEqual(completedBeats, []);
         assert.equal(chat_metadata.story_arc.pendingMarks.length, 2);
     });
 

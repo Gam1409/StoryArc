@@ -139,9 +139,9 @@ describe('beatRecognitionPath — where beats are recognised', () => {
         assert.equal(beatRecognitionPath(), 'extraction');
     });
 
-    it('is the narrator\'s marker while autoTrack is on and the knowledge tracker off', () => {
+    it('is always extraction while autoTrack is on (legacy in-prompt BEAT CHECK removed)', () => {
         setSwitches({ autoTrack: true, tracker: false });
-        assert.equal(beatRecognitionPath(), 'marker');
+        assert.equal(beatRecognitionPath(), 'extraction');
     });
 });
 

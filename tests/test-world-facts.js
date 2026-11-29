@@ -106,7 +106,7 @@ function makeActWithFacts() {
 
 describe('world facts: the plan check', () => {
     it('lists each world fact with its index for the check', () => {
-        const variables = buildPlanCheckVariables(makeActWithFacts(), null, null, KEPT_TO_ITSELF);
+        const variables = buildPlanCheckVariables(makeActWithFacts(), null, null);
         assert.equal(variables.WORLD_FACTS, [
             '- [0] Keep the scenes with Mara tense.',
             '- [1] Mara distrusts the agency nurses, so play her cold.',
@@ -115,16 +115,16 @@ describe('world facts: the plan check', () => {
     });
 
     it('passes (none) for an arc without world facts, stored or new', () => {
-        assert.equal(buildPlanCheckVariables({ ...makeActWithFacts(), worldFacts: [] }, null, null, KEPT_TO_ITSELF).WORLD_FACTS, '(none)');
+        assert.equal(buildPlanCheckVariables({ ...makeActWithFacts(), worldFacts: [] }, null, null).WORLD_FACTS, '(none)');
         const { worldFacts, ...oldArc } = makeActWithFacts();
-        assert.equal(buildPlanCheckVariables(oldArc, null, null, KEPT_TO_ITSELF).WORLD_FACTS, '(none)');
+        assert.equal(buildPlanCheckVariables(oldArc, null, null).WORLD_FACTS, '(none)');
     });
 
     it('the prompt has the block and the rule', () => {
         const text = readFileSync(new URL('../prompts/check-plan.txt', import.meta.url), 'utf8');
         assert.ok(text.includes('== WORLD FACTS ==\n{{WORLD_FACTS}}'));
-        assert.ok(text.includes('Rewrite a world fact that says how to narrate as the statement of fact inside it, or drop it with an empty "text" when it holds none.'));
-        assert.ok(text.includes('"kind": "trigger | pressure | fulfillment | worldFact | secret | premise"'));
+        assert.ok(text.includes('any unfired trigger action, open pressure, or world fact that states the hidden part of a secret'));
+        assert.ok(text.includes('"kind": "trigger | pressure | fulfillment | worldFact"'));
     });
 
     it('rewrites a fact, drops one with an empty text, and ignores unknown indexes', () => {
@@ -139,7 +139,7 @@ describe('world facts: the plan check', () => {
                 { kind: 'worldFact', id: '', text: 'No id.' },
                 { kind: 'pressure', id: '2', text: 'A pressure rewrite with a fact index.' },
             ],
-        }, [], false);
+        }, [], []);
         assert.deepEqual(checked.worldFacts, [
             'Mara distrusts the agency nurses.',
             'The clinic cannot make Amy work outside her shifts.',
@@ -153,7 +153,7 @@ describe('world facts: the plan check', () => {
                 { kind: 'worldFact', id: '[1]', text: 'Mara distrusts the agency nurses.' },
                 { kind: 'worldFact', id: ' 0 ', text: 'Mara is in charge of the night rota.' },
             ],
-        }, [], false);
+        }, [], []);
         assert.deepEqual(checked.worldFacts, [
             'Mara is in charge of the night rota.',
             'Mara distrusts the agency nurses.',
@@ -168,28 +168,21 @@ describe('world facts: the plan check', () => {
                 { kind: 'worldFact', id: 1, text: null },
                 { kind: 'worldFact', id: 2, text: '   ' },
             ],
-        }, [], false);
+        }, [], []);
         assert.deepEqual(checked.worldFacts, [
             'Keep the scenes with Mara tense.',
             'Mara distrusts the agency nurses, so play her cold.',
         ]);
     });
 
-    it('the prompt asks for the number shown in brackets as the id', () => {
+    it('the prompt asks for the bracketed number as the id', () => {
         const text = readFileSync(new URL('../prompts/check-plan.txt', import.meta.url), 'utf8');
-        assert.ok(text.includes('Answer with kind "worldFact" and the fact\'s number (the one shown in square brackets) as the id.'));
+        assert.ok(text.includes('For a world fact rewrite, use kind "worldFact" and the bracketed number as id.'));
     });
 
     it('leaves the facts alone without world-fact rewrites, and adds no list to an old arc', () => {
-        assert.deepEqual(applyPlanCheck(makeActWithFacts(), { rewrites: [] }, [], false).worldFacts, makeActWithFacts().worldFacts);
+        assert.deepEqual(applyPlanCheck(makeActWithFacts(), { rewrites: [] }, [], []).worldFacts, makeActWithFacts().worldFacts);
         const { worldFacts, ...oldArc } = makeActWithFacts();
-        assert.equal('worldFacts' in applyPlanCheck(oldArc, { rewrites: [{ kind: 'worldFact', id: 0, text: 'Nowhere to go.' }] }, [], false), false);
-    });
-
-    it('renames a character inside a world fact', () => {
-        const arc = { ...makeActWithFacts(), worldFacts: ['Julian Hale owns the night agency.'], characters: ['Julian Hale'] };
-        const cast = [{ name: 'Julian Sterling', aliases: [] }];
-        const checked = applyPlanCheck(arc, { renames: [{ from: 'Julian Hale', to: 'Owen Marsh' }] }, [], false, { cast });
-        assert.deepEqual(checked.worldFacts, ['Owen Marsh owns the night agency.']);
+        assert.equal('worldFacts' in applyPlanCheck(oldArc, { rewrites: [{ kind: 'worldFact', id: 0, text: 'Nowhere to go.' }] }, [], []), false);
     });
 });

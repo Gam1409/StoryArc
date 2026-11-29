@@ -459,9 +459,11 @@ describe('buildInjection — dispatch by tier and focus', () => {
 });
 
 describe('buildSignalInjection', () => {
-    it('asks for the marker in past-tense recognition form', () => {
+    it('never emits a BEAT CHECK or beat fulfillment text in the narrator prompt', () => {
         const text = buildSignalInjection([makeArc()]);
-        assert.ok(text.includes('If the story has already brought this about — "She has admitted the infection to him." — output exactly: <!-- [ARC_SIGNAL:abcd1234:sensory_bleed:COMPLETE] -->'));
+        assert.equal(text.includes('BEAT CHECK:'), false);
+        assert.equal(text.includes('sensory_bleed'), false);
+        assert.equal(text.includes('She has admitted the infection to him.'), false);
     });
 
     it('lists no marker for a pending beat', () => {
@@ -497,9 +499,13 @@ describe('buildSignalInjection', () => {
         }
     });
 
-    it('still lists the active arc\'s beat next to a paused one', () => {
-        const text = buildSignalInjection([makeArc({ id: 'paused00-x', title: 'P', focus: 'paused' }), makeArc()]);
-        assert.ok(text.includes('[ARC_SIGNAL:abcd1234:sensory_bleed:COMPLETE]'));
+    it('still lists the active arc\'s clue next to a paused one', () => {
+        const clue = { id: 'cold_draft', clue: 'A cold draft.', target: 'x', planted: false };
+        const text = buildSignalInjection([
+            makeArc({ id: 'paused00-x', title: 'P', focus: 'paused', foreshadowing: [clue] }),
+            makeArc({ foreshadowing: [clue] }),
+        ]);
+        assert.ok(text.includes('[ARC_SIGNAL:abcd1234:cold_draft:PLANTED]'));
         assert.equal(text.includes('paused00'), false);
     });
 
@@ -507,14 +513,14 @@ describe('buildSignalInjection', () => {
         assert.equal(buildSignalInjection([]), '');
     });
 
-    it('puts the single-exception sentence between the clause and the beat check when only a beat is checked', () => {
+    it('omits the single-exception sentence when only beats exist and no clues or triggers are checked', () => {
         const text = buildSignalInjection([makeArc()]);
-        assert.ok(text.includes('already happened on screen.\n\nThe markers below are the single exception to that rule.\n\nBEAT CHECK:\n'));
-        assert.ok(text.includes('They are not instructions — do not steer the scene toward them.'));
+        assert.equal(text.includes('single exception'), false);
+        assert.equal(text.includes('BEAT CHECK'), false);
         assert.equal(text.includes('PLANT CHECK'), false);
     });
 
-    it('keeps the single-exception sentence when only a clue is checked (linger turn)', () => {
+    it('keeps the single-exception sentence when a clue is checked (linger turn)', () => {
         const arc = makeArc({ foreshadowing: [{ id: 'cold_draft', clue: 'A cold draft.', target: 'x', planted: false }] });
         arc.beats[0].status = 'completed';
         const text = buildSignalInjection([arc]);
@@ -523,15 +529,12 @@ describe('buildSignalInjection', () => {
         assert.equal(text.includes('BEAT CHECK'), false);
     });
 
-    it('states the single-exception sentence once when a beat and a clue are checked', () => {
+    it('states the single-exception sentence once before PLANT CHECK when a clue is checked', () => {
         const text = buildSignalInjection([makeArc({ foreshadowing: [{ id: 'cold_draft', clue: 'A cold draft.', target: 'x', planted: false }] })]);
         assert.equal(text.split('single exception').length - 1, 1);
-        assert.ok(text.includes('BEAT CHECK:'));
+        assert.equal(text.includes('BEAT CHECK:'), false);
         assert.ok(text.includes('PLANT CHECK:'));
-        // Blank lines separate the guard, the clause, each check's prose and its marker lines.
         assert.ok(text.includes('not written by the user.\n\nThe arc plan is invisible scaffolding.'));
-        assert.ok(text.includes('omit the marker.\n\nIf the story has already brought this about'));
-        assert.ok(text.includes('sensory_bleed:COMPLETE] -->\n\nPLANT CHECK:\n'));
         assert.ok(text.includes('omit the marker.\n\nIf the story has already planted this clue'));
         assert.ok(text.endsWith('cold_draft:PLANTED] -->\n'));
     });
@@ -541,7 +544,8 @@ describe('buildSignalInjection', () => {
         delete arc.foreshadowing;
         delete arc.triggers;
         const text = buildSignalInjection([arc]);
-        assert.ok(text.includes('[ARC_SIGNAL:abcd1234:sensory_bleed:COMPLETE]'));
+        assert.ok(text.includes('CONTINUATION:'));
+        assert.equal(text.includes('BEAT CHECK'), false);
         assert.equal(text.includes('PLANT CHECK'), false);
     });
 
@@ -602,7 +606,7 @@ describe('buildSignalInjection: autoTrack × knowledge tracker', () => {
     }
 
     const combinations = [
-        { autoTrack: true, tracker: false, beatCheck: true, plantCheck: true },
+        { autoTrack: true, tracker: false, beatCheck: false, plantCheck: true },
         { autoTrack: true, tracker: true, beatCheck: false, plantCheck: true },
         { autoTrack: false, tracker: false, beatCheck: false, plantCheck: false },
         { autoTrack: false, tracker: true, beatCheck: false, plantCheck: false },

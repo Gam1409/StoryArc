@@ -1,13 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyReplan, mergeReplan } from '../lib/planning/replan.js';
-import { buildArcSoFar, buildPlanCheckVariables, formatExistingArcs } from '../lib/planning/generator.js';
+import { buildArcSoFar, extractPlayerOocLines, formatExistingArcs } from '../lib/planning/generator.js';
 
-/** The plan check's thread for an arc kept to itself, with no other running arc. */
-const KEPT_TO_ITSELF = { allowLinks: false, otherRunningArcs: [] };
-
-// A re-plan follows the arc's stored rulings (ADR-0003): the block texts the
-// three calls read, the merge and the apply step.
+// A re-plan follows the arc's stored rulings and raw player OOC notes.
 
 /** Two rulings, stored out of message order: an answered pick and an open quote. */
 function storedRulings() {
@@ -69,8 +65,8 @@ describe('formatExistingArcs with rulings', () => {
     });
 });
 
-describe('buildArcSoFar with rulings', () => {
-    it('prints the binding list and asks for a premise that follows every ruling', () => {
+describe('buildArcSoFar with rulings and player OOC notes', () => {
+    it('prints the binding list and asks for a premise that follows player notes and rulings', () => {
         const text = buildArcSoFar(storedAct());
 
         assert.ok(text.includes(
@@ -79,17 +75,37 @@ describe('buildArcSoFar with rulings', () => {
             + '- "Comics, not police procedural."\n',
         ));
         assert.ok(text.includes(
-            'Write a premise for the arc as it stands now that follows every one of the player\'s rulings below, '
-            + 'keeping what the current premise says that no ruling touches and that is still true.',
+            'Write a premise for the arc as it stands now that follows the player\'s notes and rulings below, '
+            + 'keeping what the current premise says that is still true.',
         ));
-        assert.ok(!text.includes('keeping what the current premise says that is still true.'));
     });
 
-    it('leaves the list out and keeps the plain propose instruction without rulings', () => {
+    it('leaves the list out and keeps the plain propose instruction without rulings or OOC notes', () => {
         const text = buildArcSoFar({ ...storedAct(), rulings: [] });
 
         assert.doesNotMatch(text, /ruling/i);
         assert.ok(text.includes('Write a premise for the arc as it stands now, keeping what the current premise says that is still true.'));
+    });
+
+    it('includes raw player OOC notes when passed', () => {
+        const text = buildArcSoFar({ ...storedAct(), rulings: [] }, 'act', ['((OOC: keep the mentor relationship light))']);
+        assert.ok(text.includes('The player\'s recent out-of-character notes (honor any direction or corrections here):\n- ((OOC: keep the mentor relationship light))'));
+    });
+});
+
+describe('extractPlayerOocLines', () => {
+    it('extracts bracketed and OOC-prefixed user messages since the start index', () => {
+        const history = [
+            { role: 'user', content: '((OOC: old note))', index: 5 },
+            { role: 'assistant', content: '[OOC: narrator note]', index: 12 },
+            { role: 'user', content: 'She steps into the hall.', index: 13 },
+            { role: 'user', content: '[OOC: Please pivot toward the gallery instead.]', index: 14 },
+            { role: 'user', content: '((Let us skip the patrol and meet Mira.))', index: 15 },
+        ];
+        assert.deepEqual(extractPlayerOocLines(history, 10), [
+            '[OOC: Please pivot toward the gallery instead.]',
+            '((Let us skip the patrol and meet Mira.))',
+        ]);
     });
 });
 
@@ -115,21 +131,6 @@ describe('buildArcSoFar: reached milestones count toward the tier\'s milestone c
 
         assert.ok(text.includes(`your beats are what comes NEXT. ${countSentence} The current premise`));
         assert.equal(text.includes('Write only the scenes that remain'), false);
-    });
-});
-
-describe('buildPlanCheckVariables with rulings', () => {
-    it('passes the rulings as RULINGS, in message order', () => {
-        const variables = buildPlanCheckVariables(storedAct(), 'A.', { chatHistory: [], earlierSecrets: [] }, KEPT_TO_ITSELF);
-
-        assert.equal(variables.RULINGS,
-            '- "Option one" (the option picked: "Sundown trains her as a mentor, never as a partner.")\n'
-            + '- "Comics, not police procedural."');
-    });
-
-    it('passes (none) for an arc without rulings', () => {
-        const variables = buildPlanCheckVariables({ ...storedAct(), rulings: undefined }, null, null, KEPT_TO_ITSELF);
-        assert.equal(variables.RULINGS, '(none)');
     });
 });
 

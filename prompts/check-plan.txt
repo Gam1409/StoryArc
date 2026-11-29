@@ -1,22 +1,12 @@
-You are checking an arc plan before it is handed to the narrating AI of a long-running roleplay. You do not write story. You find give-aways, fulfillments that can never be recognised and parts that belong to another plot thread, and fix them.
+You are checking an arc plan before it goes to the narrating AI of a long-running roleplay. You do not write story. Perform ONLY the four narrow checks below and leave everything that is fine untouched.
 
-How the plan is used: the narrating AI keeps the SECRETS as facts it must guard. It reads every TRIGGER action and every PRESSURE as direction for the scene it is writing, and keeps every WORLD FACT true in every scene. A trigger action, a pressure or a world fact that states the hidden part of a secret hands the narrator the answer, and the narrator puts it in a character's mouth. A trigger action that names a payoff after the reaction ("creating an opening to flip her", "she hands over the drive") gets played out in the same message. Either way the player loses the mystery.
-
-Each FULFILLMENT is how a beat is recognised as done: it is checked against a message or two at a time. A fulfillment that is a tally of many scenes ("has completed her first patrols") or a chain of separate events joined by "and" ("he has confessed, she has been freed, and the bridge has held") never shows in one message, so the beat stays open forever.
-
-== PREMISE AND THE AUTHOR'S DIRECTION ==
-These are public to the narrator and are what the author asked for. Never rewrite something because it carries them out.
+== PUBLIC CONTEXT (never rewrite something just because it carries these out) ==
 Premise: {{PREMISE}}
 Direction: {{DIRECTION}}
-Rulings:
-{{RULINGS}}
 Author's answers:
 {{AUTHOR_ANSWERS}}
 
-{{ANALYSIS_BLOCK}}{{STORY_BLOCK}}{{THREAD_BLOCK}}== RUNNING ARCS (other plot threads) ==
-{{EXISTING_ARCS}}
-
-== SECRETS ==
+{{STORY_BLOCK}}== SECRETS ==
 {{SECRETS}}
 
 == TRIGGERS ==
@@ -31,39 +21,28 @@ Author's answers:
 == WORLD FACTS ==
 {{WORLD_FACTS}}
 
-== YOUR TASK ==
+== YOUR FOUR CHECKS ==
 
-1. REVEALED SECRETS. Only when a STORY SO FAR block is given above: list the ids of the secrets in the SECRETS BEFORE THIS RE-PLAN block that the story has already revealed, judged by the wording given there. Judge from the story block alone: a secret you leave out counts as not revealed, even if it was marked revealed before, because the author may have deleted or rewritten the message it came out in. A secret counts as revealed only when a character states or discovers its hidden part on screen. Text in square brackets or marked OOC is not the story. When in doubt, the secret is not revealed.
+1. REVEALED SECRETS (only when a STORY SO FAR block is given above). List the ids from SECRETS BEFORE THIS RE-PLAN that characters have already stated or discovered on screen in the story block. Judge from the story block alone (text in square brackets or marked OOC is not story). When in doubt, the secret is not revealed.
 
-2. REWRITES. Find every trigger action and every pressure that states the hidden part of a secret that is not revealed, every trigger action that names a payoff after the reaction, every pressure that stages a scene or runs past 25 words, and every pressure or trigger action in which someone forces a character through a contract, clause, paperwork, an order, a disciplinary threat or a chain of command that a person in their place would not hold in a setting like this one, and every secret that is not revealed in which someone forces a character that way, and every item the last three rules below catch. Write a replacement for each:
-- A trigger action names only the visible reaction: composure cracks, a deflection, a lie, a threat, a hasty exit. No cause, no payoff.
-- A pressure names only the force at work on the scene, the way weather would: no hidden truth, no goal. It is ONE sentence of at most 25 words naming what is at stake and who presses, and it stages nothing: no places, clothing, gear, numbers, who is where or with whom, or what happens next. The narrator makes every staged detail true, even against what the story has settled. "Fleet Week crowds and live cameras fill the waterfront while the missing catalyst is still somewhere beneath it" replaces "Three thousand spectators pack the shoreline above four hundred pounds of catalyst while she works the surface solo in full combat gear".
-- Someone who presses does it with leverage the setting gives them: something a character wants or fears losing, or a cost to what they value. Name the lever and the cost, never the move. "The guild counts every favour she does toward the licence she wants, and each one costs her an evening at home" replaces "The guild's lawyers make her sign away her evenings". The narrator plays a contract or an order out as written, even where the world gives nobody that power. Whether a power is real depends on who the person is in a setting like this one: an officer commands soldiers, a court can summon a witness, a parent can ground a child; an employer does not own an employee's free time, a volunteer body cannot compel its members, and a coordinator cannot order the people they schedule. Leave a real power alone. The author's direction or the story can grant more; the premise cannot, because a premise that hands someone a contract or a command they would not hold is exactly the mistake this rule rewrites.
-- Keep everything else the item says. Leave items that are fine alone, and do not rewrite an item only to improve its style.
-- Only the hidden part of a secret counts: the fact or cause the player cannot know yet. A character's visible behaviour, a mood, a threat or a fixation the story already shows is not hidden, even when a secret explains it.
-- The facts of a revealed secret, or of a secret listed as disclosed, are no longer hidden. Stating them is fine.
-- "text" is the replacement for the action alone (the part after →) or for the pressure alone. Never repeat the IF condition.
-- A world fact states what is true in this story's world: what is possible, who holds what power, what a character or faction wants, believes or knows. It never says how to narrate: no tone, pacing or emphasis, no way a character comes across, nothing about what to show or leave out. Rewrite a world fact that says how to narrate as the statement of fact inside it, or drop it with an empty "text" when it holds none. "Keep the scenes with the captain tense" holds none and is dropped; "The captain distrusts the newcomer, so play him cold" becomes "The captain distrusts the newcomer." Rewrite a world fact that states the hidden part of a secret that is not revealed, or that hands someone a contract or a command they would not hold, by the same rules as a pressure. Leave a world fact that is a plain statement of fact alone. Answer with kind "worldFact" and the fact's number (the one shown in square brackets) as the id.
-- A secret is rewritten only for leverage, by the same rule as a pressure: replace the contract or the command with the lever the setting gives the person and its cost; for a contradiction, by the first rule below; or for register, by the last rule below. Keep what the secret is: the same hidden fact, the same people behind it, the same cause. The rewrite must still explain every planted clue listed under the secret, because the player has already seen those clues. Never rewrite a secret for any other reason, and never rewrite a secret that is revealed or listed as disclosed. Answer with kind "secret" and the secret's id.
-- Contradictions. A pressure, a trigger action, a world fact or a secret that is not revealed never contradicts what the NAMES block below lists for a cast member (age, role, relation) or another world fact. Rewrite it to agree and keep the rest: "As an uncertified minor Ward" becomes "As an uncertified Ward" for a cast member of age 18. Agreeing with what the story has established about the cast wins over keeping a secret's hidden fact unchanged.
-- Sweeping claims. A world fact names who holds which power, or who wants or believes what. It never makes a claim about everyone or every group of people ("everyone", "peers, superiors and VIPs alike", "all of them"): the narrator makes it true of every character in every scene. Rewrite it to name who, or drop it with an empty "text".
-- Register. When the author's direction or the author's answers say how pressure works or how hard the arc is (deniable hints nobody admits, no open force, no rescuers), rewrite every pressure, trigger action, world fact or secret that is not revealed whose register contradicts that (an open demand, an order, a blunt "submitting turns her into a plaything", a rescuer stepping in, open blackmail threatening someone's home where the author asked for deniable pressure and nothing overt) into the register the author asked for. Keep what it is about; a secret also keeps every planted clue listed under it explained. Leave items that already fit. The author's direction and answers outrank the exception for a real power: where the author asked for no open force, a real power is played as leverage too.
+2. SECRET & PAYOFF LEAKS. Find:
+- any unfired trigger action, open pressure, or world fact that states the hidden part of a secret that is not revealed (or disclosed);
+- any unfired trigger action that names a payoff after the visible reaction ("creating an opening to flip her", "she hands over the drive");
+- any open pressure that stages concrete scene details (places, clothing, gear, numbers, who is with whom) or runs past 25 words.
+Write a minimal replacement for each, keeping everything else intact. For a trigger rewrite, return ONLY the action (after →), never the IF condition. For a world fact rewrite, use kind "worldFact" and the bracketed number as id. Leave items that are fine alone.
 
-3. FULFILLMENTS. Find every fulfillment that is a tally of many scenes or a chain of separate events, and rewrite it as the ONE on-screen moment at which the development shows, in past tense. The moment may still come in many forms: "Someone in authority has treated the new recruit as a soldier rather than a liability: signed off her watch, given her a post of her own, or relied on her in a fight." A fulfillment that can only be met through one specific incident or mishap ("has won the crowd over through quick thinking and a collapsing stage") stays open until that incident happens, and the narrator gets pushed toward it: rewrite it without the incident and keep the development ("has won the crowd over through quick thinking"). Keep what the beat means and the id; do not state the hidden part of a secret that is not revealed. {{PROCESS_MILESTONE_RULE}}Leave any other fulfillment that is already one moment and needs no particular incident alone. Answer each rewrite in "rewrites" with kind "fulfillment" and the beat's id.
+3. FULFILLMENTS. Find every open fulfillment that is:
+- a tally of many scenes ("has completed her first patrols") or a chain of separate events joined by "and";
+- locked to one arbitrary mishap/incident ("through quick thinking and a collapsing stage");
+- weakened by an `or`-list where one branch is far easier than the beat's real bar (e.g. a casual apology or text message closing a major turning point).
+{{PROCESS_MILESTONE_RULE}}Rewrite each into ONE concrete on-screen moment meeting the beat's full necessary bar (past tense), without stating any unrevealed secret. Leave fulfillments that already have a clear, single necessary bar alone. Answer in "rewrites" with kind "fulfillment" and the beat's id.
 
-4. TRIGGER GATES. A trigger gated on a secret stays hidden from the narrator until that secret's phase, so gate sparingly. Gate a trigger on a secret only when the trigger belongs to the moment the secret comes out: before then it makes no sense, or even after your rewrite it would point at the secret. A trigger that only shows a character reacting to suspicion or pressure gets no gate, whatever secret explains the reaction. A gate is not a link of the PLOT THREAD block: it only ties one trigger to one of this arc's secrets.
+4. TRIGGER GATES. A trigger gated on a secret stays hidden from the narrator until that secret's `revealPhase`, so gate sparingly. Gate a trigger on a secret ONLY when it belongs to the moment that secret comes out (before then it makes no sense or would point straight at the secret). A trigger showing a character reacting to suspicion or pressure gets no gate.
 
-5. PLOT THREAD. Judge the plan by the PLOT THREAD block above. This arc's plot thread is what the Direction, the author's answers and the rulings state; when the Direction is (none), the premise states it. On a re-plan that is the Author's premise line, not the Premise line above it, which is the planner's proposal. The running arcs listed above, and every other line of the story that the STORY ANALYSIS or the STORY SO FAR block shows, are other plot threads, whether or not they have an arc of their own. A part is foreign when it is an event of another plot thread, or a secret about another plot thread's people, with nothing of this arc's subject in it. A part is foreign by what happens in it, never by who is in it: a beat with a character who also belongs to another plot thread is not foreign for that, and a breather with the friend whose rise is another arc stays. A breather or a scene of colour with this arc's own people is not foreign. When in doubt, the part stays.
-The rule at the top, never rewrite something because it carries out the premise, the direction or the answers, has two limits here. An answer or a direction that names another plot thread's events as the stage (where or when this arc plays) does not shield a beat whose fulfillment is one of those events. And a premise the planner wrote, under a direction or as a re-plan's proposal, does not make another plot thread's part this arc's own.
-- A pressure that names another plot thread's force: rewrite it to name the force of this arc's plot thread at work on the same beat, by the pressure rules of step 2. Answer with kind "pressure" and the beat's id.
-- A beat, a secret or a trigger that is foreign: list it in "foreign" with its kind and id, a foreign secret even when clues of it are planted. Never rewrite it instead, not even its fulfillment.
-- The premise: only when no STORY SO FAR block is given and the Direction is not (none). If the premise asks another plot thread's question beside the direction's, rewrite it to ask the direction's question only and keep the rest. Answer with kind "premise" and id "premise". Otherwise never rewrite the premise.
-
-{{NAMES_BLOCK}}Answer with ONLY this JSON object, no prose before or after it:
+Answer with ONLY this JSON object, no prose before or after it:
 {
   "revealed": ["secret id"],
-  "rewrites": [{ "kind": "trigger | pressure | fulfillment | worldFact | secret | premise", "id": "the item's id", "text": "the replacement text" }],
-  "gates": [{ "trigger": "trigger id", "secret": "secret id" }],
-  "foreign": [{ "kind": "beat | secret | trigger", "id": "the item's id" }]
+  "rewrites": [{ "kind": "trigger | pressure | fulfillment | worldFact", "id": "the item's id", "text": "the replacement text" }],
+  "gates": [{ "trigger": "trigger id", "secret": "secret id" }]
 }
 Empty lists are fine.

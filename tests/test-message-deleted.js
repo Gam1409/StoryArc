@@ -102,8 +102,7 @@ describe('onMessageDeleted — the prompts are set again after a regenerate dele
         ].join('\n'), IN_CHAT, 1, false, SYSTEM_ROLE]);
     });
 
-    it('the beat check offers again the beat the deleted reply completed', async () => {
-        // Tracker off: the narrator recognises beats through the BEAT CHECK.
+    it('reopens the beat the deleted reply completed and refreshes the prompts', async () => {
         extension_settings.story_arc = { enabled: true, knowledgeTracker: { enabled: false, updateInterval: 1 } };
         chat_metadata.story_arc = {
             version: 1,
@@ -112,22 +111,20 @@ describe('onMessageDeleted — the prompts are set again after a regenerate dele
                 id: 'crane001-full-id', title: 'The Crane Drop', status: 'active', tier: 'act', focus: 'normal',
                 messageStart: 0, lastFulfilledAt: 0, estimatedLength: 60, secrets: [], foreshadowing: [], triggers: [],
                 beats: [
-                    { id: 'brody_refuses', intention: 'Brody refuses an order from Julian in front of the crew', status: 'active', unlockAfter: [], optional: false },
-                    { id: 'crane_moved', intention: 'The crane is moved at night', status: 'active', unlockAfter: [], optional: false },
+                    { id: 'brody_refuses', pressure: 'Julian presses Brody in front of the crew.', intention: 'Brody refuses an order from Julian in front of the crew', status: 'active', unlockAfter: [], optional: false },
+                    { id: 'crane_moved', pressure: 'The crane sits idle.', intention: 'The crane is moved at night', status: 'active', unlockAfter: [], optional: false },
                 ],
             }],
         };
-        const beatCheckLine = 'If the story has already brought this about — "Brody refuses an order from Julian in front of the crew" — output exactly: <!-- [ARC_SIGNAL:crane001:brody_refuses:COMPLETE] -->';
         await completeBeats([{ arcId: 'crane001', beatId: 'brody_refuses', at: 3 }], chat_metadata.story_arc.arcs);
+        assert.equal(chat_metadata.story_arc.arcs[0].beats[0].status, 'completed');
         injectStoryArcPrompts();
-        const staleSignals = lastPromptSetUnder('story_arc_signals');
-        assert.equal(staleSignals[1].includes(beatCheckLine), false, staleSignals[1]);
 
         chat.length = 3;
         await onMessageDeleted(3);
 
-        const rebuiltSignals = lastPromptSetUnder('story_arc_signals');
-        assert.equal(rebuiltSignals[1].includes(beatCheckLine), true, rebuiltSignals[1]);
-        assert.deepEqual(rebuiltSignals.slice(2), [IN_CHAT, 0, false, SYSTEM_ROLE]);
+        assert.equal(chat_metadata.story_arc.arcs[0].beats[0].status, 'active');
+        const rebuiltPlan = lastPromptSetUnder('story_arc_plan');
+        assert.equal(rebuiltPlan[1].includes('Julian presses Brody in front of the crew.'), true, rebuiltPlan[1]);
     });
 });

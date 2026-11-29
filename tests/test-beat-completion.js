@@ -118,13 +118,24 @@ describe('completeBeats — rules', () => {
         assert.deepEqual(result.completedBeats, ['b1', 'm1']);
     });
 
-    it('completes the arc when no non-optional beat is left', async () => {
+    it('auto-completes an episode when no non-optional beat is left', async () => {
+        const arc = episode();
+        arc.beats[0].status = 'completed';
+        arc.beats[1].status = 'completed';
+        arc.beats[2].status = 'active';
+        storeArcs(arc);
+        await completeBeats([{ arcId: 'epi00001', beatId: 'b3', at: 6 }], [arc]);
+        assert.equal(arc.status, 'completed');
+    });
+
+    it('marks an act readyToClose instead of auto-closing when the last milestone completes', async () => {
         const arc = act();
         arc.beats[0].status = 'completed';
         arc.beats[1].status = 'completed';
         storeArcs(arc);
         await completeBeats([{ arcId: 'act00001', beatId: 'm3', at: 6 }], [arc]);
-        assert.equal(arc.status, 'completed');
+        assert.equal(arc.status, 'active');
+        assert.equal(arc.readyToClose, true);
     });
 
     it('leaves the arc active while a non-optional beat is open', async () => {
@@ -148,13 +159,22 @@ describe('completeBeats — completion record', () => {
         });
     });
 
-    it('records that the completion completed the arc', async () => {
-        const arc = act();
-        arc.beats[0].status = 'completed';
-        arc.beats[1].status = 'completed';
-        storeArcs(arc);
-        await completeBeats([{ arcId: 'act00001', beatId: 'm3', at: 6 }], [arc]);
-        assert.equal(arc.beats[2].completion.arcCompleted, true);
+    it('records arcCompleted for an episode and arcReadyToClose for an act', async () => {
+        const epi = episode();
+        epi.beats[0].status = 'completed';
+        epi.beats[1].status = 'completed';
+        epi.beats[2].status = 'active';
+        const a = act();
+        a.beats[0].status = 'completed';
+        a.beats[1].status = 'completed';
+        storeArcs(epi, a);
+        await completeBeats([
+            { arcId: 'epi00001', beatId: 'b3', at: 6 },
+            { arcId: 'act00001', beatId: 'm3', at: 6 },
+        ], [epi, a]);
+        assert.equal(epi.beats[2].completion.arcCompleted, true);
+        assert.equal(a.beats[2].completion.arcCompleted, false);
+        assert.equal(a.beats[2].completion.arcReadyToClose, true);
     });
 
     it('names a message without a Story Arc message id by index only, and gives it none', async () => {
@@ -330,17 +350,28 @@ describe('reopenCompletionsFrom — what reopening undoes', () => {
         assert.equal(arc.lastFulfilledAt, 2);
     });
 
-    it('makes an arc the completion completed active again', async () => {
-        const arc = act();
-        arc.beats[0].status = 'completed';
-        arc.beats[1].status = 'completed';
-        storeArcs(arc);
-        await completeBeats([{ arcId: 'act00001', beatId: 'm3', at: 6 }], [arc]);
-        assert.equal(arc.status, 'completed');
+    it('makes a completed episode active again and clears readyToClose on an act', async () => {
+        const epi = episode();
+        epi.beats[0].status = 'completed';
+        epi.beats[1].status = 'completed';
+        epi.beats[2].status = 'active';
+        const a = act();
+        a.beats[0].status = 'completed';
+        a.beats[1].status = 'completed';
+        storeArcs(epi, a);
+        await completeBeats([
+            { arcId: 'epi00001', beatId: 'b3', at: 6 },
+            { arcId: 'act00001', beatId: 'm3', at: 6 },
+        ], [epi, a]);
+        assert.equal(epi.status, 'completed');
+        assert.equal(a.status, 'active');
+        assert.equal(a.readyToClose, true);
 
         reopenCompletionsFrom(6);
-        assert.equal(arc.status, 'active');
-        assert.equal(arc.beats[2].status, 'active');
+        assert.equal(epi.status, 'active');
+        assert.equal(epi.beats[2].status, 'active');
+        assert.equal(a.readyToClose, undefined);
+        assert.equal(a.beats[2].status, 'active');
     });
 
     it('sets lastFulfilledAt back to the latest remaining completion', async () => {
@@ -415,12 +446,13 @@ describe('reopenCompletionsFrom — what reopening undoes', () => {
     });
 });
 
-describe('in-prompt marker path', () => {
-    it('records the message that carried the COMPLETE marker', async () => {
+describe('in-prompt marker path removed', () => {
+    it('ignores COMPLETE markers in narrator replies', async () => {
         const [arc] = storeArcs(episode());
-        await processSignalResults([{ arcId: 'epi00001', beatId: 'b1', verb: 'COMPLETE' }], [arc], 7);
-        assert.equal(arc.beats[0].completion.at, 7);
-        assert.equal(arc.beats[0].completion.messageId, 'm7');
+        const result = await processSignalResults([{ arcId: 'epi00001', beatId: 'b1', verb: 'COMPLETE' }], [arc], 7);
+        assert.equal(result.updated, false);
+        assert.equal(arc.beats[0].status, 'active');
+        assert.equal(arc.beats[0].completion, undefined);
     });
 });
 

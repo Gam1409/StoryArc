@@ -93,12 +93,11 @@ describe('background section — act / saga kept off-screen', () => {
     });
 });
 
-describe('background — beat check kept, plant check dropped', () => {
-    it('keeps every active milestone in the beat check', () => {
+describe('background — no beat check and no plant check', () => {
+    it('never leaks fulfillments into the narrator prompt (BEAT CHECK removed)', () => {
         const text = buildSignalInjection([makeSaga()]);
-        assert.ok(text.includes('BEAT CHECK:'));
-        assert.ok(text.includes('"It has cornered her somewhere secluded." — output exactly: <!-- [ARC_SIGNAL:nest0001:m_stalk:COMPLETE] -->'));
-        assert.ok(text.includes('<!-- [ARC_SIGNAL:nest0001:m_guard:COMPLETE] -->'));
+        assert.equal(text.includes('BEAT CHECK:'), false);
+        assert.equal(text.includes('It has cornered her somewhere secluded.'), false);
     });
 
     it('asks for no planted clue and no fired trigger', () => {

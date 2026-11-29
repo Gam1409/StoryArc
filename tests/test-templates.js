@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPlanCheckVariables, fillTemplate, loadTemplate } from '../lib/planning/generator.js';
 
-/** The plan check's thread for an arc kept to itself, with no other running arc. */
-const KEPT_TO_ITSELF = { allowLinks: false, otherRunningArcs: [] };
-
 describe('loadTemplate', () => {
     it('refuses a name outside its allow-list', async () => {
         await assert.rejects(loadTemplate('unknown-pass.txt'), /Invalid template: unknown-pass\.txt/);
@@ -65,34 +62,33 @@ describe('fillTemplate', () => {
 describe('every fulfillment is one on-screen moment', () => {
     const read = name => readFileSync(new URL(`../prompts/${name}`, import.meta.url), 'utf8');
 
-    it('the outline prompt states the rule with a tally and a chain as counter-examples', () => {
+    it('the outline prompt states the rule with a tally, a chain, and weak or-escapes as counter-examples', () => {
         const text = read('generate-arc.txt');
-        assert.ok(text.includes('It is ONE on-screen moment at which the development shows, and that moment may come in many different forms. Never a tally of many scenes ("The party has completed its first patrols of the border") and never a chain of separate events joined by "and"'));
-        assert.ok(text.includes('This holds for scene beats and milestones alike.'));
-        assert.ok(text.includes('Name ONE on-screen moment at which the development shows; it may take many forms.'));
-        assert.ok(text.includes('an `intention` (a past-tense fulfillment condition: one on-screen moment, not a tally of scenes or a chain of events)'));
+        assert.ok(text.includes('ONE concrete on-screen moment (past tense) that meets the beat\'s full bar. Never a tally of many scenes ("has completed her first patrols") and never a chain joined by "and".'));
+        assert.ok(text.includes('never a weaker fallback or casual apology that lets the beat close early.'));
+        assert.ok(text.includes('Recognition reads this alongside `intention`.'));
         assert.equal(text.includes('flexible about exact events'), false);
     });
 
     it('the plan check gets the open fulfillments and may rewrite them by beat id', () => {
         const text = read('check-plan.txt');
         assert.ok(text.includes('== FULFILLMENTS ==\n{{FULFILLMENTS}}\n'));
-        assert.ok(text.includes('3. FULFILLMENTS. Find every fulfillment that is a tally of many scenes or a chain of separate events, and rewrite it as the ONE on-screen moment at which the development shows'));
-        assert.ok(text.includes('"kind": "trigger | pressure | fulfillment | worldFact | secret | premise"'));
+        assert.ok(text.includes('3. FULFILLMENTS. Find every open fulfillment that is:'));
+        assert.ok(text.includes('"kind": "trigger | pressure | fulfillment | worldFact"'));
     });
 
-    it('the plan check states the process-milestone rule for an act, before the leave-alone clause, and not for an episode', () => {
+    it('the plan check states the process-milestone rule for an act, before the rewrite instruction, and not for an episode', () => {
         const template = read('check-plan.txt');
         const arc = { premise: 'A debt.', secrets: [], triggers: [], beats: [] };
-        const actPrompt = fillTemplate(template, buildPlanCheckVariables({ ...arc, tier: 'act' }, null, null, KEPT_TO_ITSELF));
-        const episodePrompt = fillTemplate(template, buildPlanCheckVariables({ ...arc, tier: 'episode' }, null, null, KEPT_TO_ITSELF));
+        const actPrompt = fillTemplate(template, buildPlanCheckVariables({ ...arc, tier: 'act' }, null, null));
+        const episodePrompt = fillTemplate(template, buildPlanCheckVariables({ ...arc, tier: 'episode' }, null, null));
 
         const ruleAt = actPrompt.indexOf('rewrite it as the moment that shows the process has taken hold');
-        const leaveAloneAt = actPrompt.indexOf('Leave any other fulfillment that is already one moment and needs no particular incident alone.');
+        const leaveAloneAt = actPrompt.indexOf('Leave fulfillments that already have a clear, single necessary bar alone.');
         assert.ok(ruleAt > actPrompt.indexOf('3. FULFILLMENTS.'), 'the rule sits in step 3');
         assert.ok(leaveAloneAt > ruleAt, 'the rule comes before the leave-alone clause');
         assert.equal(episodePrompt.includes('taken hold'), false);
-        assert.ok(episodePrompt.includes('needs no particular incident alone. Answer each rewrite'));
+        assert.ok(episodePrompt.includes('Leave fulfillments that already have a clear, single necessary bar alone.'));
         assert.equal(actPrompt.includes('{{'), false);
     });
 });
@@ -102,16 +98,17 @@ describe('a plan states world facts, never how to narrate (ADR-0009)', () => {
 
     it('the outline prompt asks for world facts in place of directives and anti-patterns', () => {
         const text = read('generate-arc.txt');
-        assert.ok(text.includes('  "worldFacts": [\n    "Two to five plain statements of what is true in this arc\'s world that the story must keep'));
+        assert.ok(text.includes('  "worldFacts": [\n    "2-5 plain statements of fact about this arc\'s world'));
         assert.equal(text.includes('"directives"'), false);
         assert.equal(text.includes('"antiPatterns"'), false);
         assert.equal(/anti-pattern/i.test(text), false);
         assert.ok(text.includes('"tone": '));
     });
 
-    it('the outline prompt draws the boundary with one example of each side, and checks it', () => {
+    it('the outline prompt draws the boundary with an example and checks it', () => {
         const text = read('generate-arc.txt');
-        assert.ok(text.includes('"The guild cannot compel a volunteer: it can only ask, reward or withhold favours" is a world fact; "Keep the tone light" is not.'));
-        assert.ok(text.includes('- [ ] No world fact says how to narrate (tone, pacing, emphasis, how a character comes across, what to show or leave out)\n'));
+        assert.ok(text.includes('Never write narration instructions (tone, pacing, emphasis, how to portray someone)'));
+        assert.ok(text.includes('The guild cannot compel a volunteer: it can only ask, reward or withhold favours.'));
+        assert.ok(text.includes('world facts state facts only'));
     });
 });

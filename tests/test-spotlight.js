@@ -96,13 +96,15 @@ describe('spotlit act / saga — BRING TO A HEAD', () => {
         assert.equal(text.includes('The guild ledgers do not add up.'), false);
     });
 
-    it('adds the secrets, triggers and foreshadowing that normal focus leaves out', () => {
+    it('carries secrets, triggers and foreshadowing in both normal and spotlight focus (spotlight pushes via BRING TO A HEAD)', () => {
         const lit = withChatLength(10, () => buildInjection([makeAct()]));
         const normal = withChatLength(10, () => buildInjection([makeAct({ focus: 'normal' })]));
         assert.ok(lit.includes('SECRETS (guard these carefully — do not reveal directly):\n- The granary was emptied on purpose.'));
         assert.ok(lit.includes('TRIGGERS (check narrative conditions each message — a trigger changes how characters act, it never discloses a SECRET):\n- IF anyone counts the sacks → the tally is short'));
         assert.ok(lit.includes('FORESHADOWING TO PLANT:\n- Carts leave at night. (foreshadows: secret:s_climax)'));
-        assert.equal(normal.includes('SECRETS'), false);
+        assert.ok(normal.includes('SECRETS (guard these carefully — do not reveal directly):\n- The granary was emptied on purpose.'));
+        assert.ok(normal.includes('STANDING PRESSURE'));
+        assert.equal(normal.includes('BRING TO A HEAD:'), false);
     });
 
     it('shows only unfired triggers and unplanted clues', () => {
@@ -199,11 +201,10 @@ describe('spotlit act / saga — BRING TO A HEAD', () => {
         assert.equal(atThirty, atTen);
     });
 
-    it('leaves the beat check unchanged: every unfulfilled milestone still has a recognition line', () => {
+    it('never leaks fulfillments into the narrator prompt (BEAT CHECK removed)', () => {
         const text = withChatLength(10, () => buildSignalInjection([makeAct()]));
-        assert.ok(text.includes('[ARC_SIGNAL:act00001:m_hunger:COMPLETE]'));
-        assert.ok(text.includes('[ARC_SIGNAL:act00001:m_lies:COMPLETE]'));
-        assert.equal(text.includes('m_done'), false);
+        assert.equal(text.includes('BEAT CHECK:'), false);
+        assert.equal(text.includes(':COMPLETE]'), false);
     });
 });
 

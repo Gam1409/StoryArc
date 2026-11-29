@@ -130,10 +130,7 @@ describe('generateArc: a re-plan proposes the premise', () => {
         assert.ok(!phase2Prompt.includes('== ARC SO FAR =='));
         assert.ok(!phase2Prompt.includes('Write a premise for the arc as it stands now'));
         assert.ok(phase2Prompt.includes(
-            '"premise": "2-4 sentences describing what this arc IS. Not a plot summary but a dramatic thesis: what is at stake, '
-            + 'what forces are in collision, what question the arc is exploring. This should make someone want to read the story. '
-            + 'It is shown to the player in plain view, so it states no secret and no planned development, only the situation and the question the arc explores. '
-            + 'The narrating AI reads it every turn, so like a pressure it stages nothing: no places, clothing, gear, numbers, or who is where or with whom.",',
+            '"premise": "2-4 sentences: dramatic situation and question in plain view to the player — state no secret, no planned outcome, and stage no scene.",',
         ));
         assert.equal(result.arc.premise, 'Mira no longer pays alone: her sister stands with her against the debt.');
         assert.equal('proposedPremise' in result.arc, false);
@@ -164,7 +161,7 @@ describe('generateArc: a re-plan follows the stored rulings', () => {
         };
     }
 
-    it('sends both rulings to Phase 1, Phase 2 and the plan check, with no call added', async () => {
+    it('sends both rulings to Phase 1 and Phase 2, with no call added', async () => {
         const sentPrompts = installBackend(['The story stands at a crossroads.', generatedPlan, planCheckAnswer]);
         const context = { ...harvestedContext, existingArcs: [storedEpisode()] };
 
@@ -180,23 +177,17 @@ describe('generateArc: a re-plan follows the stored rulings', () => {
             + '- "Mira never pays alone."\n'
             + '- "The creditor stays offscreen."',
         ));
-        assert.ok(phase1Prompt.includes('Its premise is established too, except where the player\'s rulings listed under it ("Overruled by the player:") overrule it'));
 
         assert.ok(phase2Prompt.includes(
             'The player\'s rulings (binding: they override the premise and the earlier plan):\n'
             + '- "Mira never pays alone."\n'
             + '- "The creditor stays offscreen."',
         ));
-        assert.ok(phase2Prompt.includes('Write a premise for the arc as it stands now that follows every one of the player\'s rulings below'));
+        assert.ok(phase2Prompt.includes('Write a premise for the arc as it stands now that follows the player\'s notes and rulings below'));
 
         assert.ok(planCheckPrompt.includes(
-            'Never rewrite something because it carries them out.\n'
-            + 'Premise: Mira no longer pays alone: her sister stands with her against the debt.\n'
-            + 'Author\'s premise: A debt comes due, and Mira must pay it alone.\n'
-            + 'Direction: She pays what she owes.\n'
-            + 'Rulings:\n'
-            + '- "Mira never pays alone."\n'
-            + '- "The creditor stays offscreen."\n',
+            'Premise: Mira no longer pays alone: her sister stands with her against the debt.\n'
+            + 'Direction: She pays what she owes.\n',
         ));
         // The plan check still runs and its rewrites still apply.
         assert.equal(result.arc.triggers.find(trigger => trigger.id === 'flees').action, 'the guard follows at a distance');
@@ -216,18 +207,17 @@ describe('generateArc: a re-plan follows the stored rulings', () => {
 
         assert.equal(result.error, null);
         assert.equal(sentPrompts.length, 3);
-        for (const prompt of sentPrompts) {
-            assert.ok(!prompt.includes('Mira never pays alone.'));
-            assert.ok(prompt.includes('"The creditor stays offscreen."'));
-        }
+        assert.ok(!sentPrompts[0].includes('Mira never pays alone.'));
+        assert.ok(!sentPrompts[1].includes('Mira never pays alone.'));
+        assert.ok(sentPrompts[0].includes('"The creditor stays offscreen."'));
+        assert.ok(sentPrompts[1].includes('"The creditor stays offscreen."'));
     });
 
-    it('lets the plan check of a new arc read no rulings', async () => {
+    it('sends a new arc no rulings block', async () => {
         const sentPrompts = installBackend(['The story stands at a crossroads.', generatedPlan, planCheckAnswer]);
 
         await generateArc(harvestedContext, '');
 
-        assert.ok(sentPrompts[2].includes('Rulings:\n(none)\n'));
         assert.ok(!sentPrompts[1].includes('The player\'s rulings (binding'));
         assert.ok(!sentPrompts[1].includes('== ARC SO FAR =='));
     });
@@ -291,15 +281,14 @@ describe('generateArc: the plan check reads the story only on a re-plan', () => 
         clearTemplateCache();
     });
 
-    it('sends a new plan\'s check no story block, and the analysis under its own heading', async () => {
+    it('sends a new plan\'s check no story block', async () => {
         const sentPrompts = installBackend(['The story stands at a crossroads.', generatedPlan, planCheckAnswer]);
 
         const result = await generateArc(harvestedContext, '');
 
         assert.equal(result.error, null);
         const planCheckPrompt = sentPrompts[2];
-        assert.ok(planCheckPrompt.includes('Author\'s answers:\n(none)\n\n== STORY ANALYSIS ==\nThe story stands at a crossroads.\n\n== PLOT THREAD (binding) ==\n'));
-        assert.ok(planCheckPrompt.includes('(No existing arcs)\n\n== SECRETS ==\n(none)\n'));
+        assert.ok(planCheckPrompt.includes('Author\'s answers:\n(none)\n\n== SECRETS ==\n(none)\n'));
         assert.ok(!planCheckPrompt.includes('== STORY SO FAR =='));
         assert.ok(!planCheckPrompt.includes('== SECRETS BEFORE THIS RE-PLAN =='));
     });
@@ -316,11 +305,8 @@ describe('generateArc: the plan check reads the story only on a re-plan', () => 
         assert.ok(planCheckPrompt.includes('Author\'s answers:\n(none)\n\n'
             + '== STORY SO FAR ==\nAnalysis: The story stands at a crossroads.\n\nMost recent messages:\n(No chat history)\n\n'
             + '== SECRETS BEFORE THIS RE-PLAN ==\n'
-            + 'The arc\'s secrets as they were worded while the story above was played. The plan below may have rewritten or dropped some of them; step 1 judges these.\n'
+            + 'The arc\'s secrets as they were worded while the story above was played. Step 1 judges these.\n'
             + '- [brother] The creditor is her brother.\n\n'
-            + '== PLOT THREAD (binding) ==\n'));
-        assert.ok(!planCheckPrompt.includes('== STORY ANALYSIS =='));
-        assert.ok(planCheckPrompt.includes('(No existing arcs)\n\n'
             + '== SECRETS ==\n'
             + '- [brother] (climax) The creditor is her brother.\n'));
     });

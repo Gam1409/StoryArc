@@ -265,18 +265,19 @@ describe('the question prompt and the outline slot', () => {
         }
     });
 
-    it('the question prompt states what to ask, what never to ask, and the output', () => {
+    it('the question prompt states what to ask, what never to ask (including PC agency), and the output', () => {
         const text = read('ask-questions.txt');
-        assert.ok(text.includes('Ask only where the answer would change the plan materially AND the direction leaves it open.'));
+        assert.ok(text.includes('Ask only where the answer would change the plan materially AND the direction leaves it open:'));
         assert.ok(text.includes('- How pressure works: open force, or deniable leverage nobody admits to.\n'));
-        assert.ok(text.includes('- Whether allies or institutions can resolve a dilemma or step in, or whether nobody rescues.\n'));
-        assert.ok(text.includes('- What must never happen: hard lines.\n'));
-        assert.ok(text.includes('1. Never ask what the direction, the genre, the themes or an earlier answer already answers.\n'));
-        assert.ok(text.includes('2. Never propose plot, twists or secrets, and never hint at one. The author must not be spoiled'));
-        assert.ok(text.includes('4. Give each question 2 to 4 short suggested answers. They are distinct positions the author could take, not one right answer plus filler.\n'));
-        assert.ok(text.includes('6. Zero questions is right when the direction is already specific. Then answer with an empty list.\n'));
-        assert.ok(text.includes('7. Never ask whether or how the events of another plot thread should be part of this arc, and never offer them as a suggested answer.'));
-        assert.ok(text.includes('Where or when the arc plays may still be asked when the direction leaves it open.\n'));
+        assert.ok(text.includes('- Whether allies or institutions can step in or rescue, or whether the pressure stays costly.\n'));
+        assert.ok(text.includes('- Hard lines: what must never happen.\n'));
+        assert.ok(text.includes('1. Never ask what the direction, genre, themes or an earlier answer already answers.\n'));
+        assert.ok(text.includes('2. Never propose plot, twists or secrets, and never spoil anything from the analysis or arc so far.\n'));
+        assert.ok(text.includes('3. Never ask what the player\'s character will choose, feel or decide'));
+        assert.ok(text.includes('4. Never ask whether or how another plot thread\'s events should be folded into this arc'));
+        assert.ok(text.includes('where or when it plays may still be asked when left open.\n'));
+        assert.ok(text.includes('2 to 4 distinct short suggestions.\n'));
+        assert.ok(text.includes('0 questions (empty list) is right when the direction is already specific.\n'));
         assert.ok(text.includes('"questions": [\n    { "question": "A short question about the author\'s intent", "suggestions": ["A short position", "Another position"] }\n  ]'));
     });
 
@@ -284,7 +285,7 @@ describe('the question prompt and the outline slot', () => {
         const text = read('generate-arc.txt');
         assert.ok(text.includes('{{USER_DIRECTION}}\n\n{{AUTHOR_ANSWERS_BLOCK}}{{THEMES_BLOCK}}'));
         assert.equal(text.split('{{AUTHOR_ANSWERS_BLOCK}}').length - 1, 1);
-        assert.ok(text.includes('- [ ] If an AUTHOR\'S ANSWERS block is given: nothing in the plan contradicts an answer\n'));
+        assert.ok(text.includes('AUTHOR\'S ANSWERS (binding)'));
     });
 });
 

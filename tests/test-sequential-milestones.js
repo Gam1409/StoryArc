@@ -103,12 +103,8 @@ describe('a stored all-active act', () => {
         assert.equal(text.includes('Colleagues stop answering her calls.'), false);
     });
 
-    it('keeps every open milestone in the beat check (tracker off) and the extraction (tracker on)', () => {
+    it('keeps every open milestone in the extraction', () => {
         const [arc] = storeArcs(storedAct());
-        const text = buildSignalInjection([arc]);
-        for (const beatId of ['perks', 'strings', 'withdrawn', 'frozen_out']) {
-            assert.ok(text.includes(`<!-- [ARC_SIGNAL:act00001:${beatId}:COMPLETE] -->`), beatId);
-        }
         const [listed] = listRecognisableBeats([arc]);
         assert.deepEqual(listed.active.map(entry => entry.developmentId),
             ['act00001:perks', 'act00001:strings', 'act00001:withdrawn', 'act00001:frozen_out']);
@@ -165,7 +161,8 @@ describe('a passed milestone: open, but before a completed one', () => {
         const arc = storedAct();
         arc.beats[1].status = 'completed';
         storeArcs(arc);
-        assert.ok(buildSignalInjection([arc]).includes('<!-- [ARC_SIGNAL:act00001:perks:COMPLETE] -->'));
+        const ids = listRecognisableBeats([arc])[0].active.map(entry => entry.beatId);
+        assert.ok(ids.includes('perks'));
     });
 
     it('leaves no current milestone, and no pressure block, when nothing open follows the last completed one', () => {
@@ -198,13 +195,9 @@ describe('completing a later milestone skips the earlier open ones', () => {
         assert.ok(buildInjection([arc]).includes(`${STANDING_HEADER}\nColleagues stop answering her calls.\n`));
     });
 
-    it('takes skipped milestones out of the beat check and the extraction', async () => {
+    it('takes skipped milestones out of the extraction', async () => {
         const [arc] = storeArcs(storedAct());
         await completeBeats([{ arcId: 'act00001', beatId: 'withdrawn', at: 6 }], [arc]);
-        const text = buildSignalInjection([arc]);
-        assert.equal(text.includes(':perks:COMPLETE'), false);
-        assert.equal(text.includes(':strings:COMPLETE'), false);
-        assert.ok(text.includes('<!-- [ARC_SIGNAL:act00001:frozen_out:COMPLETE] -->'));
         assert.deepEqual(listRecognisableBeats([arc])[0].active.map(entry => entry.beatId), ['frozen_out']);
     });
 
@@ -218,12 +211,14 @@ describe('completing a later milestone skips the earlier open ones', () => {
         assert.deepEqual(statuses(arc), ['skipped', 'skipped', 'completed', 'active']);
     });
 
-    it('completes the arc when the last milestone completes, the earlier open ones skipped', async () => {
+    it('marks the act readyToClose when the last milestone completes, the earlier open ones skipped', async () => {
         const [arc] = storeArcs(storedAct());
         await completeBeats([{ arcId: 'act00001', beatId: 'frozen_out', at: 6 }], [arc]);
         assert.deepEqual(statuses(arc), ['skipped', 'skipped', 'skipped', 'completed']);
-        assert.equal(arc.status, 'completed');
-        assert.equal(arc.beats[3].completion.arcCompleted, true);
+        assert.equal(arc.status, 'active');
+        assert.equal(arc.readyToClose, true);
+        assert.equal(arc.beats[3].completion.arcCompleted, false);
+        assert.equal(arc.beats[3].completion.arcReadyToClose, true);
     });
 
     it('counts skipped milestones toward the phase like completed ones', async () => {

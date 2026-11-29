@@ -84,6 +84,7 @@ describe('setupSettingsPanelEvents', () => {
             'click #story-arc-plan-btn',
             'click #story-arc-prompts-btn',
             'click #story-arc-sent-btn',
+            'click #story-arc-settings .story-arc-close-arc-btn',
             'click #story-arc-settings .story-arc-ignore-stall-btn',
             'click #story-arc-settings .story-arc-stall-btn',
             'click .story-arc-knowledge-names-btn',

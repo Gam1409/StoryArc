@@ -476,6 +476,6 @@ describe('the arc generation prompt asks for secret holders', () => {
     });
 
     it('says who belongs in the holder list', () => {
-        assert.ok(outlinePrompt.includes('- Name the holders of every secret: the characters who already know it when the arc starts.'));
+        assert.ok(outlinePrompt.includes('`holders` (only who knows when the arc starts'));
     });
 });

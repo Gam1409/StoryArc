@@ -166,144 +166,27 @@ describe('scrubArcInternals', () => {
 });
 
 describe('processSignalResults', () => {
-    function makeArc() {
-        return {
+    it('ignores COMPLETE markers (beats complete only via background watcher) and queues PLANTED/FIRED marks', async () => {
+        const arc = {
             id: 'arc12345-full-id',
             title: 'Test Arc',
             status: 'active',
-            beats: [
-                { id: 'b1', intention: 'first', status: 'active', unlockAfter: [], optional: false },
-                { id: 'b2', intention: 'second', status: 'pending', unlockAfter: [], optional: false },
-                { id: 'b3', intention: 'third', status: 'locked', unlockAfter: ['b2'], optional: false },
-            ],
+            beats: [{ id: 'b1', intention: 'first', status: 'active', unlockAfter: [], optional: false }],
+            foreshadowing: [{ id: 'clue_1', clue: 'A clue', target: 'secret:s1', planted: false }],
+            triggers: [{ id: 'trig_1', condition: 'c', action: 'a', fired: false }],
         };
-    }
+        storeCopies(arc);
 
-    it('completes the active beat and leaves the arc without an active beat', async () => {
-        const arc = makeArc();
-        await processSignalResults([{ arcId: 'arc12345', beatId: 'b1', status: 'COMPLETE' }], [arc]);
-        assert.equal(arc.beats[0].status, 'completed');
-        // No promotion here — that waits for the next user message.
-        assert.equal(arc.beats[1].status, 'pending');
-        assert.equal(arc.beats.some(b => b.status === 'active'), false);
-    });
-
-    it('ignores signals for pending beats', async () => {
-        const arc = makeArc();
-        await processSignalResults([{ arcId: 'arc12345', beatId: 'b2', status: 'COMPLETE' }], [arc]);
-        assert.equal(arc.beats[1].status, 'pending');
+        const completeOnly = await processSignalResults([{ arcId: 'arc12345', beatId: 'b1', verb: 'COMPLETE' }], [arc], 5);
+        assert.deepEqual(completeOnly, { updated: false, completedBeats: [] });
         assert.equal(arc.beats[0].status, 'active');
-    });
 
-    it('ignores signals for locked beats', async () => {
-        const arc = makeArc();
-        await processSignalResults([{ arcId: 'arc12345', beatId: 'b3', status: 'COMPLETE' }], [arc]);
-        assert.equal(arc.beats[2].status, 'locked');
-        assert.equal(arc.beats[0].status, 'active');
-    });
-
-    it('accepts only the first completion per arc in one message', async () => {
-        const arc = makeArc();
-        arc.beats[1].status = 'active';
-        const { completedBeats } = await processSignalResults([
-            { arcId: 'arc12345', beatId: 'b1', status: 'COMPLETE' },
-            { arcId: 'arc12345', beatId: 'b2', status: 'COMPLETE' },
-        ], [arc]);
-        assert.deepEqual(completedBeats, ['b1']);
-        assert.equal(arc.beats[0].status, 'completed');
-        assert.equal(arc.beats[1].status, 'active');
-    });
-
-    it('allows one completion in each of two arcs in the same message', async () => {
-        const first = makeArc();
-        const second = makeArc();
-        second.id = 'arc99999-full-id';
-        const { completedBeats } = await processSignalResults([
-            { arcId: 'arc12345', beatId: 'b1', status: 'COMPLETE' },
-            { arcId: 'arc99999', beatId: 'b1', status: 'COMPLETE' },
-        ], [first, second]);
-        assert.deepEqual(completedBeats, ['b1', 'b1']);
-        assert.equal(first.beats[0].status, 'completed');
-        assert.equal(second.beats[0].status, 'completed');
-    });
-
-    it('unlocks gated beats when their prerequisites are complete', async () => {
-        const arc = makeArc();
-        arc.beats[1].status = 'active';
-        await processSignalResults([{ arcId: 'arc12345', beatId: 'b2', status: 'COMPLETE' }], [arc]);
-        assert.equal(arc.beats[2].status, 'pending');
-    });
-
-    it('marks the arc completed when the last non-optional beat completes', async () => {
-        const arc = {
-            id: 'arc12345-full-id',
-            title: 'Single Beat Arc',
-            status: 'active',
-            beats: [
-                { id: 'b1', intention: 'only', status: 'active', unlockAfter: [], optional: false },
-                { id: 'b2', intention: 'extra', status: 'pending', unlockAfter: [], optional: true },
-            ],
-        };
-        await processSignalResults([{ arcId: 'arc12345', beatId: 'b1', status: 'COMPLETE' }], [arc]);
-        assert.equal(arc.status, 'completed');
-    });
-
-    it('unlocks a beat waiting on two others only once both are completed', async () => {
-        const arc = makeArc();
-        arc.beats[1].status = 'active';
-        arc.beats[2].unlockAfter = ['b1', 'b2'];
-
-        await processSignalResults([{ arcId: 'arc12345', beatId: 'b1', verb: 'COMPLETE' }], [arc], 5);
-        assert.equal(arc.beats[2].status, 'locked');
-
-        await processSignalResults([{ arcId: 'arc12345', beatId: 'b2', verb: 'COMPLETE' }], [arc], 6);
-        assert.equal(arc.beats[2].status, 'pending');
-    });
-
-    it('keeps a beat locked, without throwing, when it waits on a beat id that does not exist', async () => {
-        const arc = makeArc();
-        arc.beats[2].unlockAfter = ['b1', 'ghost'];
-        await processSignalResults([{ arcId: 'arc12345', beatId: 'b1', verb: 'COMPLETE' }], [arc], 5);
-        assert.equal(arc.beats[2].status, 'locked');
-    });
-
-    it('reports updated false when every signal was ignored', async () => {
-        const arc = makeArc();
-        const result = await processSignalResults([
-            { arcId: 'zzz99999', beatId: 'b1', verb: 'COMPLETE' },   // unknown arc
-            { arcId: 'arc12345', beatId: 'ghost', verb: 'COMPLETE' }, // unknown beat
-            { arcId: 'arc12345', beatId: 'b2', verb: 'COMPLETE' },    // pending beat
+        const marks = await processSignalResults([
+            { arcId: 'arc12345', beatId: 'clue_1', verb: 'PLANTED' },
+            { arcId: 'arc12345', beatId: 'trig_1', verb: 'FIRED' },
         ], [arc], 5);
-        assert.deepEqual(result, { updated: false, completedBeats: [] });
-        assert.deepEqual(arc.beats.map(b => b.status), ['active', 'pending', 'locked']);
-    });
-
-    it('skips signals for an unknown arc or beat and still applies a later valid one', async () => {
-        const arc = makeArc();
-        const result = await processSignalResults([
-            { arcId: 'zzz99999', beatId: 'b1', verb: 'COMPLETE' },
-            { arcId: 'arc12345', beatId: 'ghost', verb: 'COMPLETE' },
-            { arcId: 'arc12345', beatId: 'b1', verb: 'COMPLETE' },
-        ], [arc], 5);
-        assert.deepEqual(result, { updated: true, completedBeats: ['b1'] });
-        assert.equal(arc.beats[0].status, 'completed');
-    });
-
-    it('persists the new beats, the arc status and lastFulfilledAt through updateArc', async () => {
-        const arc = {
-            id: 'arc12345-full-id',
-            title: 'Single Beat Arc',
-            status: 'active',
-            lastFulfilledAt: 0,
-            beats: [{ id: 'b1', intention: 'only', status: 'active', unlockAfter: [], optional: false }],
-        };
-        const [stored] = storeCopies(arc);
-
-        await processSignalResults([{ arcId: 'arc12345', beatId: 'b1', verb: 'COMPLETE' }], [arc], 7);
-
-        assert.equal(stored.beats[0].status, 'completed');
-        assert.equal(stored.status, 'completed');
-        assert.equal(stored.lastFulfilledAt, 7);
+        assert.deepEqual(marks, { updated: true, completedBeats: [] });
+        assert.equal(chat_metadata.story_arc.pendingMarks.length, 2);
     });
 });
 
@@ -411,23 +294,6 @@ describe('milestones (act / saga)', () => {
             ],
         };
     }
-
-    it('a marker for a later milestone completes it, skips the earlier one and leaves the next one active', async () => {
-        const arc = makeAct();
-        await processSignalResults([{ arcId: 'act12345', beatId: 'm2', status: 'COMPLETE' }], [arc]);
-        assert.deepEqual(arc.beats.map(b => b.status), ['skipped', 'completed', 'active']);
-        assert.equal(arc.status, 'active');
-    });
-
-    it('a second marker in the same message is ignored', async () => {
-        const arc = makeAct();
-        const { completedBeats } = await processSignalResults([
-            { arcId: 'act12345', beatId: 'm2', status: 'COMPLETE' },
-            { arcId: 'act12345', beatId: 'm1', status: 'COMPLETE' },
-        ], [arc]);
-        assert.deepEqual(completedBeats, ['m2']);
-        assert.equal(arc.beats[0].status, 'skipped');
-    });
 
     it('promotion does not re-hide milestones and repairs any pending one', async () => {
         const arc = makeAct();
