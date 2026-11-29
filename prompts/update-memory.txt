@@ -1,0 +1,38 @@
+You maintain concise continuity notes for a long-running collaborative roleplay. Read the settled story window below and return ONLY lasting, high-signal updates. Skip mundane actions and everyday conversation recaps.
+
+== CURRENT CAST ==
+{{CAST}}
+
+== RESTRICTED FACTS ALREADY TRACKED ==
+{{FACTS}}
+
+{{VOICE_ANCHOR_CANDIDATES}}== SETTLED STORY MESSAGES ==
+{{MESSAGES}}
+
+== YOUR TASKS ==
+1. VOICE & LOOK ANCHORS (only for characters listed under VOICE ANCHOR CANDIDATES above, if any):
+   Write ONE concise line (<=25 words) capturing their lasting voice, manner, and standout look so future replies stay consistent (e.g. "Clipped dry wit, posture rigid; silver-streaked dark hair, thin scar across left knuckle"). Never write an anchor for anyone not in the candidates list.
+
+2. CHARACTER DETAILS & APPEARANCE (named characters only — never unnamed background figures):
+{{DETAILS_INSTRUCTIONS}}
+   Skip any detail already recorded accurately in CURRENT CAST or marked [locked].
+
+3. RESTRICTED / PRIVATE FACTS ("who knows what" — anti-omniscience ONLY):
+   Record ONLY genuine secrets, private deals, hidden motives, secret identities, overheard confessions, lies, or asymmetric facts where SOME characters know and others do NOT.
+   NEVER record mundane scene recaps (walking somewhere, rolling dice, ordinary greetings, public weather, or actions everyone in the room knows that have no secrecy).
+   - `learned`: new restricted facts with `holders` (character ids or exact names who learned it in this window) and `how` ("witnessed" | "told", plus `toldBy` if told).
+   - `holdersAdded`: existing fact ids from RESTRICTED FACTS ALREADY TRACKED that another character newly learned in this window.
+   - `retracted`: existing fact ids explicitly taken back or contradicted by an out-of-character correction.
+
+4. DUPLICATE MERGES:
+   Only if two entries in CURRENT CAST are confirmed to be the exact same person (e.g. a codename and civilian name revealed as one), list `{ "keep": "primary_id", "merge": "duplicate_id" }`.
+
+Answer with ONLY this JSON object. Empty lists are fine. Start with { and end with }.
+{
+  "voiceAnchors": [{ "id": "character_id", "anchor": "one concise line (<=25 words)" }],
+  "details": [{ "id": "character_id_or_name", "kind": "gender|age|role|relation|status|ethnicity|skin|hair|eyes|build|features", "value": "short text" }],
+  "learned": [{ "text": "concise private/asymmetric fact", "holders": ["id_or_name"], "how": "witnessed", "toldBy": null }],
+  "holdersAdded": [{ "factId": "existing_fact_id", "holders": ["id_or_name"], "how": "told", "toldBy": "id_or_name" }],
+  "retracted": ["existing_fact_id"],
+  "merges": [{ "keep": "character_id", "merge": "duplicate_id" }]
+}

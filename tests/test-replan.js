@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { applyReplan, mergeReplan, replanTiers } from '../lib/planning/replan.js';
 import { applyPlanCheck, buildArcSoFar, buildSeenArcSoFar, plantedCluesOfSecret } from '../lib/planning/generator.js';
 import { calculatePhase } from '../lib/injection/pacing.js';
-import { listRecognisableBeats } from '../lib/knowledge/ledger.js';
+import { listRecognisableBeats } from '../lib/knowledge/reply-watcher.js';
 import { formatExistingArcs } from '../lib/planning/generator.js';
 import { validateArcPlan } from '../lib/planning/validation.js';
 import { reopenCompletionsFrom } from '../lib/planning/beat-completion.js';

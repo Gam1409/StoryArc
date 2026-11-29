@@ -1,7 +1,6 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { flushPendingMarks, listClaimedClues, processSignalResults, settleClaimedClues, MARK_FLUSH_WINDOW } from '../lib/injection/signals.js';
-import { parseKnowledgeExtractionAnswer, resolvePlantedClues } from '../lib/knowledge/ledger.js';
 import { togglePlanItem } from '../lib/planning/arc-edit.js';
 import { buildPlanList } from '../lib/ui/arc-manager.js';
 import { chat, chat_metadata, extension_settings } from './mocks/st-mocks.js';
@@ -180,38 +179,6 @@ describe('a repeated PLANTED marker', () => {
         await processSignalResults(marker(), chat_metadata.story_arc.arcs, 13);
 
         assert.deepEqual(chat_metadata.story_arc.pendingMarks, [{ ...vanMark, confirmed: true }]);
-    });
-});
-
-describe('resolvePlantedClues', () => {
-    const claims = [
-        { ref: 'epi00001:grey_van', id: 'grey_van' },
-        { ref: 'epi00001:cold_coffee', id: 'cold_coffee' },
-        { ref: 'act00002:cold_coffee', id: 'cold_coffee' },
-    ];
-
-    it('reads a ref with or without its brackets, each once', () => {
-        assert.deepEqual(resolvePlantedClues(['[epi00001:grey_van]', 'epi00001:grey_van', ' epi00001:cold_coffee '], claims),
-            ['epi00001:grey_van', 'epi00001:cold_coffee']);
-    });
-
-    it('takes a bare clue id only when one claim has it, and nothing that was not claimed', () => {
-        assert.deepEqual(resolvePlantedClues(['grey_van', 'cold_coffee', 'epi00001:red_door', 'act00002:grey_van'], claims), ['epi00001:grey_van']);
-    });
-});
-
-describe('parseKnowledgeExtractionAnswer: plantedClues', () => {
-    const base = '"present": [], "newCharacters": [], "learned": []';
-
-    it('reads the planted clue ids and drops an unreadable one', () => {
-        const answer = parseKnowledgeExtractionAnswer(`{ ${base}, "plantedClues": ["epi00001:grey_van", "", 7, { "clueId": "x" }] }`);
-        assert.deepEqual(answer.plantedClues, ['epi00001:grey_van']);
-    });
-
-    it('reads a list of the wrong type as empty and keeps the rest of the answer', () => {
-        const answer = parseKnowledgeExtractionAnswer(`{ "present": ["Noor"], "newCharacters": [], "learned": [], "plantedClues": "epi00001:grey_van" }`);
-        assert.deepEqual(answer.present, ['Noor']);
-        assert.deepEqual(answer.plantedClues, []);
     });
 });
 

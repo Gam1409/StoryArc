@@ -7,11 +7,10 @@ import { completeBeats } from '../lib/planning/beat-completion.js';
 const IN_CHAT = 1;
 const SYSTEM_ROLE = 0;
 
-const WHO_KNOWS_WHAT_HEADER = '[WHO KNOWS WHAT — characters in this scene and characters being talked about. '
-    + 'Each fact line names everyone who knows that fact; a character knows only the facts that name them, '
-    + 'what everyone knows, and what happened in front of them on-screen. '
-    + 'A private fact reaches nobody off-screen: not through rumors, teammates, news reports, logs, records or their own deduction. '
-    + 'A character not listed here knows only what everyone knows, plus any secret the SECRETS section names them for.]';
+const WHO_KNOWS_WHAT_HEADER = '[CAST & WHO KNOWS WHAT — characters here and characters being talked about. '
+    + 'Keep each character\'s voice, manner, and appearance consistent. '
+    + 'Each restricted fact names everyone who knows it; a character knows ONLY the facts naming them, '
+    + 'what everyone knows, and what happened on screen in front of them — never off-screen rumors, logs, or telepathy.]';
 
 let injectStoryArcPrompts;
 let onMessageDeleted;
@@ -80,8 +79,10 @@ describe('onMessageDeleted — the prompts are set again after a regenerate dele
             WHO_KNOWS_WHAT_HEADER,
             '',
             'NOOR (present)',
+            'Has met: Dougal',
             '',
             'DOUGAL (present)',
+            'Has met: Noor',
             '',
             'WHAT THE CHARACTERS HERE KNOW',
             '- Ellie wears a mask — known only to Dougal',

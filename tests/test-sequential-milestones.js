@@ -5,7 +5,7 @@ import { completeBeats, reopenCompletionsAt, reopenCompletionsFrom, setBeatStatu
 import { buildInjection, buildSignalInjection } from '../lib/injection/builder.js';
 import { calculatePhase } from '../lib/injection/pacing.js';
 import { currentMilestone } from '../lib/core/settings.js';
-import { listRecognisableBeats } from '../lib/knowledge/ledger.js';
+import { listRecognisableBeats } from '../lib/knowledge/reply-watcher.js';
 import { buildBeatStrip } from '../lib/ui/beat-strip.js';
 import { buildArcDetail } from '../lib/ui/arc-manager.js';
 import { isStalled } from '../lib/ui/progress.js';

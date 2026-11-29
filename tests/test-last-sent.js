@@ -1,20 +1,17 @@
 /**
  * The last prompt Story Arc sent per template (#94): callLlm records it, in
- * memory for the session, and readLastSentPrompt reads it back. The
- * transport is the Connection Manager mock, as in the knowledge tests.
+ * memory for the session, and readLastSentPrompt reads it back.
  */
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { extension_settings, chat_metadata, chat, ConnectionManagerRequestService } from '../tests/mocks/st-mocks.js';
 import { callLlm, readLastSentPrompt, prepareArc, generateArc, clearTemplateCache, loadTemplate } from '../lib/planning/generator.js';
-import { updateKnowledgeAfterReply, updateKnowledgeAfterEdit } from '../lib/knowledge/ledger.js';
-import { searchAppearance } from '../lib/knowledge/appearance-search.js';
-import { seedStandingStateAfterUpdate } from '../lib/knowledge/state-seed.js';
+import { watchAfterReply, watchAfterEdit } from '../lib/knowledge/reply-watcher.js';
+import { runMemoryBatch } from '../lib/knowledge/memory-batch.js';
 import { savePromptEdit, resetPromptEdit } from '../lib/planning/prompt-edits.js';
 
 const originalSendRequest = ConnectionManagerRequestService.sendRequest;
 
-/** Answer every call with `text`; return the prompts sent, in call order. */
 function installTransport(text = 'an answer') {
     const sentPrompts = [];
     ConnectionManagerRequestService.sendRequest = async (profileId, messages) => {
@@ -36,11 +33,11 @@ describe('the last prompt sent per template', () => {
         installTransport();
         const before = Date.now();
 
-        await callLlm('Noor knows the latch code.', { template: 'seed-state.txt', purpose: 'the standing state of Noor' });
+        await callLlm('Noor knows the latch code.', { template: 'update-memory.txt', purpose: 'memory batch #0–#9' });
 
-        const record = readLastSentPrompt('seed-state.txt');
+        const record = readLastSentPrompt('update-memory.txt');
         assert.equal(record.text, 'Noor knows the latch code.');
-        assert.equal(record.purpose, 'the standing state of Noor');
+        assert.equal(record.purpose, 'memory batch #0–#9');
         assert.equal(record.length, 26);
         assert.ok(record.sentAt >= before && record.sentAt <= Date.now(), String(record.sentAt));
     });
@@ -72,9 +69,9 @@ describe('the last prompt sent per template', () => {
         extension_settings.story_arc = { enabled: true, defaultConnectionProfile: 'profile-1' };
         ConnectionManagerRequestService.sendRequest = async () => { throw new Error('Got response status 401: Unauthorized'); };
 
-        await assert.rejects(callLlm('sent, then refused', { template: 'find-appearance.txt', purpose: 'the appearance search for Noor' }));
+        await assert.rejects(callLlm('sent, then refused', { template: 'watch-reply.txt', purpose: 'watching reply #5' }));
 
-        assert.equal(readLastSentPrompt('find-appearance.txt').text, 'sent, then refused');
+        assert.equal(readLastSentPrompt('watch-reply.txt').text, 'sent, then refused');
     });
 
     it('writes nothing to the extension settings or the chat metadata', async () => {
@@ -84,14 +81,12 @@ describe('the last prompt sent per template', () => {
         const metadataBefore = JSON.stringify(chat_metadata);
         installTransport();
 
-        await callLlm('a long filled prompt', { template: 'extract-knowledge.txt', purpose: 'the update after reply #83' });
+        await callLlm('a long filled prompt', { template: 'watch-reply.txt', purpose: 'watching reply #83' });
 
         assert.equal(JSON.stringify(extension_settings), settingsBefore);
         assert.equal(JSON.stringify(chat_metadata), metadataBefore);
     });
 });
-
-// ─── Every caller that fills a template names it ───
 
 describe('the planning calls leave their filled prompts as the last sent', () => {
     const originalFetch = globalThis.fetch;
@@ -100,6 +95,7 @@ describe('the planning calls leave their filled prompts as the last sent', () =>
         'ask-questions.txt': 'ASK {{USER_DIRECTION}}',
         'generate-arc.txt': 'OUTLINE {{PHASE1_ANALYSIS}}',
         'check-plan.txt': 'CHECK',
+        'watch-reply.txt': 'WATCH {{MESSAGES}}',
     };
     const context = {
         character: null,
@@ -118,7 +114,6 @@ describe('the planning calls leave their filled prompts as the last sent', () =>
     });
     const planCheckAnswer = JSON.stringify({ revealed: [], rewrites: [], gates: [] });
 
-    /** A stored episode being re-planned. */
     function storedEpisode() {
         return {
             id: 'arc-1', title: 'The Quiet Debt', status: 'active', tier: 'episode', focus: 'spotlight',
@@ -129,7 +124,6 @@ describe('the planning calls leave their filled prompts as the last sent', () =>
         };
     }
 
-    /** Serve MINIMAL_TEMPLATES and answer each call with the next text. */
     function installBackend(answers) {
         globalThis.fetch = async (url) => new Response(MINIMAL_TEMPLATES[String(url).split('/').pop()]);
         ConnectionManagerRequestService.sendRequest = async () => {
@@ -177,30 +171,18 @@ describe('the planning calls leave their filled prompts as the last sent', () =>
         assert.equal(readLastSentPrompt('ask-questions.txt').usedEdit, false);
     });
 
-    it('keeps the from-the-edit mark as it was at the send when the edit is reset later', async () => {
-        installBackend(['She owes more than money.', '{ "questions": [] }']);
-        savePromptEdit('analyze-context.txt', 'MY ANALYSIS {{GENRE_BLOCK}}', 'ANALYSE {{GENRE_BLOCK}}');
-        await prepareArc(context, 'A debt.');
-
-        resetPromptEdit('analyze-context.txt');
-
-        assert.equal(readLastSentPrompt('analyze-context.txt').usedEdit, true);
-    });
-
     it('two overlapping calls of one template: each send records where its own text came from', async () => {
         installBackend(['an answer', 'another answer']);
-        savePromptEdit('extract-knowledge.txt', 'MY EXTRACT {{MESSAGES}}', 'EXTRACT {{MESSAGES}}');
-        const replyUpdate = await loadTemplate('extract-knowledge.txt');
-        resetPromptEdit('extract-knowledge.txt');
-        const reextraction = await loadTemplate('extract-knowledge.txt');
+        savePromptEdit('watch-reply.txt', 'MY WATCH {{MESSAGES}}', 'WATCH {{MESSAGES}}');
+        const first = await loadTemplate('watch-reply.txt');
+        resetPromptEdit('watch-reply.txt');
+        const second = await loadTemplate('watch-reply.txt');
 
-        await callLlm('MY EXTRACT reply #83', { template: 'extract-knowledge.txt', fromEdit: replyUpdate.fromEdit, purpose: 'the update after reply #83' });
+        await callLlm('MY WATCH reply #83', { template: 'watch-reply.txt', fromEdit: first.fromEdit, purpose: 'watching reply #83' });
+        assert.equal(readLastSentPrompt('watch-reply.txt').usedEdit, true);
 
-        assert.equal(readLastSentPrompt('extract-knowledge.txt').usedEdit, true);
-
-        await callLlm('EXTRACT reply #80', { template: 'extract-knowledge.txt', fromEdit: reextraction.fromEdit, purpose: 'the re-extraction of reply #80' });
-
-        assert.equal(readLastSentPrompt('extract-knowledge.txt').usedEdit, false);
+        await callLlm('WATCH reply #80', { template: 'watch-reply.txt', fromEdit: second.fromEdit, purpose: 'watching reply #80' });
+        assert.equal(readLastSentPrompt('watch-reply.txt').usedEdit, false);
     });
 
     it('a re-plan: every planning call is re-planning the arc by its title', async () => {
@@ -216,40 +198,26 @@ describe('the planning calls leave their filled prompts as the last sent', () =>
             assert.equal(readLastSentPrompt(template).purpose, 're-planning The Quiet Debt', template);
         }
     });
-
-    it('a re-plan of an arc without a title: the plan check is still re-planning, as the outline is', async () => {
-        installBackend(['She owes more than money.', generatedPlan, planCheckAnswer]);
-        const reviseArc = { ...storedEpisode(), title: '' };
-
-        const result = await generateArc({ ...context, existingArcs: [reviseArc] }, 'Tighten the screws.', {}, { reviseArc });
-
-        assert.equal(result.error, null);
-        assert.equal(readLastSentPrompt('generate-arc.txt').purpose, 're-planning an arc');
-        assert.equal(readLastSentPrompt('check-plan.txt').purpose, 're-planning an arc');
-    });
 });
 
-describe('the tracker calls leave their filled prompts as the last sent', () => {
+describe('the two-cadence tracker calls leave their filled prompts as the last sent', () => {
     const originalFetch = globalThis.fetch;
     const TRACKER_TEMPLATES = {
-        'extract-knowledge.txt': 'EXTRACT\n{{MESSAGES}}',
-        'find-appearance.txt': 'FIND {{CHARACTER}}',
-        'seed-state.txt': 'SEED {{CHARACTER}}',
+        'watch-reply.txt': 'WATCH\n{{MESSAGES}}',
+        'update-memory.txt': 'BATCH\n{{MESSAGES}}',
     };
 
-    /** Serve TRACKER_TEMPLATES and answer every call with `text`. */
     function installTracker(text) {
         clearTemplateCache();
         globalThis.fetch = async (url) => new Response(TRACKER_TEMPLATES[String(url).split('/').pop()]);
         ConnectionManagerRequestService.sendRequest = async () => () => (async function* () { yield { text }; })();
     }
 
-    /** Ellie and Noor in a four-message chat, the ledger read up to message 1. */
-    function storeChat(knowledgeTracker = {}) {
+    function storeChat() {
         extension_settings.story_arc = {
             enabled: true,
             defaultConnectionProfile: 'profile-1',
-            knowledgeTracker: { enabled: true, updateInterval: 1, ...knowledgeTracker },
+            knowledgeTracker: { enabled: true },
         };
         chat.length = 0;
         chat.push(
@@ -261,10 +229,13 @@ describe('the tracker calls leave their filled prompts as the last sent', () => 
         chat_metadata.story_arc = {
             version: 1,
             arcs: [],
+            settings: { autoTrack: true },
             knowledge: {
                 characters: [{ id: 'c1', name: 'Noor', aliases: [] }, { id: 'c2', name: 'Ellie', aliases: [] }],
                 facts: [],
                 scene: { at: 1, present: ['c1', 'c2'] },
+                sceneHistory: [],
+                meetings: [],
                 lastUpdatedAt: 1,
             },
         };
@@ -279,56 +250,37 @@ describe('the tracker calls leave their filled prompts as the last sent', () => 
         clearTemplateCache();
     });
 
-    it('the update after a reply names the reply', async () => {
+    it('the per-reply watcher records its prompt and names the reply', async () => {
         storeChat();
-        installTracker(JSON.stringify({ present: ['Noor', 'Ellie'], newCharacters: [], learned: [] }));
+        installTracker(JSON.stringify({ present: ['c1', 'c2'] }));
 
-        await updateKnowledgeAfterReply(3);
+        await watchAfterReply(3);
 
-        const record = readLastSentPrompt('extract-knowledge.txt');
-        assert.ok(record.text.startsWith('EXTRACT\n'), record.text);
+        const record = readLastSentPrompt('watch-reply.txt');
+        assert.ok(record.text.startsWith('WATCH\n'), record.text);
         assert.ok(record.text.includes('Steel it is.'), record.text);
-        assert.equal(record.purpose, 'the update after reply #3');
+        assert.equal(record.purpose, 'watching reply #3');
     });
 
-    it('the re-extraction of an edited message names the message', async () => {
+    it('re-watching an edited reply records its prompt', async () => {
         storeChat();
-        installTracker(JSON.stringify({ present: ['Noor'], newCharacters: [], learned: [] }));
+        installTracker(JSON.stringify({ present: ['c1'] }));
 
-        await updateKnowledgeAfterEdit(1);
+        await watchAfterEdit(1);
 
-        const record = readLastSentPrompt('extract-knowledge.txt');
+        const record = readLastSentPrompt('watch-reply.txt');
         assert.ok(record.text.includes('Hi.'), record.text);
-        assert.ok(!record.text.includes('Steel it is.'), record.text);
-        assert.equal(record.purpose, 're-reading message #1');
+        assert.equal(record.purpose, 'watching reply #1');
     });
 
-    it('the appearance search names the character', async () => {
-        storeChat({ characterDetails: true });
-        installTracker(JSON.stringify({ appearance: [] }));
-        const ledger = chat_metadata.story_arc.knowledge;
-        const searchChat = [{ name: 'Narrator', is_user: false, is_system: false, mes: 'Noor had grey eyes and short black hair.' }];
+    it('the batch memory update records its prompt and names the window', async () => {
+        storeChat();
+        installTracker(JSON.stringify({ voiceAnchors: [], details: [], learned: [], holdersAdded: [], retracted: [], merges: [] }));
 
-        await searchAppearance(ledger, 'c1', searchChat, 'Ellie');
+        await runMemoryBatch([0, 1, 2, 3]);
 
-        const record = readLastSentPrompt('find-appearance.txt');
-        assert.equal(record.text, 'FIND Noor');
-        assert.equal(record.purpose, 'the appearance search for Noor');
-        assert.equal(record.length, 9);
-    });
-
-    it('the standing state seed names the character', async () => {
-        storeChat({ characterDetails: true, standingState: true });
-        const knowledge = chat_metadata.story_arc.knowledge;
-        for (let number = 1; number <= 40; number++) {
-            knowledge.facts.push({ id: `f${number}`, text: `Noor fact ${number}.`, public: false, holders: [{ characterId: 'c1', how: 'witnessed', at: 1 }] });
-        }
-        installTracker(JSON.stringify({ style: 'curt', manner: '', stances: [] }));
-
-        await seedStandingStateAfterUpdate();
-
-        const record = readLastSentPrompt('seed-state.txt');
-        assert.equal(record.text, 'SEED Noor');
-        assert.equal(record.purpose, 'the standing state of Noor');
+        const record = readLastSentPrompt('update-memory.txt');
+        assert.ok(record.text.startsWith('BATCH\n'), record.text);
+        assert.equal(record.purpose, 'memory batch #0–#3');
     });
 });

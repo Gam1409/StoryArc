@@ -10,7 +10,7 @@ describe('loadTemplate with saved prompt edits', () => {
     beforeEach(() => {
         extension_settings.story_arc = {};
         globalThis.fetch = async (url) => {
-            if (String(url).endsWith('seed-state.txt')) return new Response('SEED for {{CHARACTER}}');
+            if (String(url).endsWith('update-memory.txt')) return new Response('MEMORY for {{CAST}}');
             throw new Error(`unexpected fetch ${url}`);
         };
         clearTemplateCache();
@@ -23,20 +23,20 @@ describe('loadTemplate with saved prompt edits', () => {
     });
 
     it('serves a saved edit on the next call, without clearing the cache', async () => {
-        assert.deepEqual(await loadTemplate('seed-state.txt'), { text: 'SEED for {{CHARACTER}}', fromEdit: false });
+        assert.deepEqual(await loadTemplate('update-memory.txt'), { text: 'MEMORY for {{CAST}}', fromEdit: false });
 
-        savePromptEdit('seed-state.txt', 'My seed for {{CHARACTER}}', 'SEED for {{CHARACTER}}');
+        savePromptEdit('update-memory.txt', 'My memory for {{CAST}}', 'MEMORY for {{CAST}}');
 
-        assert.deepEqual(await loadTemplate('seed-state.txt'), { text: 'My seed for {{CHARACTER}}', fromEdit: true });
+        assert.deepEqual(await loadTemplate('update-memory.txt'), { text: 'My memory for {{CAST}}', fromEdit: true });
     });
 
     it('serves the built-in text again after a reset', async () => {
-        savePromptEdit('seed-state.txt', 'My seed for {{CHARACTER}}', 'SEED for {{CHARACTER}}');
-        assert.deepEqual(await loadTemplate('seed-state.txt'), { text: 'My seed for {{CHARACTER}}', fromEdit: true });
+        savePromptEdit('update-memory.txt', 'My memory for {{CAST}}', 'MEMORY for {{CAST}}');
+        assert.deepEqual(await loadTemplate('update-memory.txt'), { text: 'My memory for {{CAST}}', fromEdit: true });
 
-        resetPromptEdit('seed-state.txt');
+        resetPromptEdit('update-memory.txt');
 
-        assert.deepEqual(await loadTemplate('seed-state.txt'), { text: 'SEED for {{CHARACTER}}', fromEdit: false });
+        assert.deepEqual(await loadTemplate('update-memory.txt'), { text: 'MEMORY for {{CAST}}', fromEdit: false });
         assert.deepEqual(extension_settings.story_arc.promptOverrides, {});
     });
 
@@ -49,9 +49,9 @@ describe('loadTemplate with saved prompt edits', () => {
     });
 
     it('loadBuiltInTemplate gives the shipped text while an edit is stored', async () => {
-        savePromptEdit('seed-state.txt', 'My seed for {{CHARACTER}}', 'SEED for {{CHARACTER}}');
+        savePromptEdit('update-memory.txt', 'My memory for {{CAST}}', 'MEMORY for {{CAST}}');
 
-        assert.equal(await loadBuiltInTemplate('seed-state.txt'), 'SEED for {{CHARACTER}}');
+        assert.equal(await loadBuiltInTemplate('update-memory.txt'), 'MEMORY for {{CAST}}');
     });
 });
 
@@ -61,30 +61,29 @@ describe('readPromptEdit', () => {
     });
 
     it('reads a stored edit, and null for a prompt without one or before any settings exist', () => {
-        assert.equal(readPromptEdit('seed-state.txt'), null);
+        assert.equal(readPromptEdit('update-memory.txt'), null);
 
-        extension_settings.story_arc = { promptOverrides: { 'seed-state.txt': { text: 'My seed for {{CHARACTER}}', builtInHash: 42 } } };
+        extension_settings.story_arc = { promptOverrides: { 'update-memory.txt': { text: 'My memory for {{CAST}}', builtInHash: 42 } } };
 
-        assert.deepEqual(readPromptEdit('seed-state.txt'), { text: 'My seed for {{CHARACTER}}', builtInHash: 42 });
+        assert.deepEqual(readPromptEdit('update-memory.txt'), { text: 'My memory for {{CAST}}', builtInHash: 42 });
         assert.equal(readPromptEdit('check-plan.txt'), null);
     });
 });
 
-/** Short built-in texts for all seven prompts, written out by hand. */
+/** Short built-in texts for all six prompts. */
 function builtInTexts() {
     return {
         'analyze-context.txt': 'Analyse {{CHAT_HISTORY}} with {{PERSONA}}',
         'ask-questions.txt': 'Ask about {{USER_DIRECTION}}',
         'generate-arc.txt': 'Plan {{TIER_BLOCK}} from {{USER_DIRECTION}}',
         'check-plan.txt': 'Check {{SECRETS}}',
-        'extract-knowledge.txt': 'Read {{MESSAGES}} as {{PERSONA}}; claims {{CLAIMED_CLUES}}; again {{MESSAGES}}',
-        'find-appearance.txt': 'Find {{CHARACTER}} in {{PASSAGES}}',
-        'seed-state.txt': 'Seed {{CHARACTER}}',
+        'watch-reply.txt': 'Watch {{MESSAGES}} for {{CHARACTERS}}; tasks {{TASKS_CONTEXT}}; again {{MESSAGES}}',
+        'update-memory.txt': 'Update {{CAST}} from {{MESSAGES}}',
     };
 }
 
 describe('describePrompts', () => {
-    it('describes the seven prompts in catalog order, all built-in without edits', () => {
+    it('describes the six prompts in catalog order, all built-in without edits', () => {
         const description = describePrompts(builtInTexts(), {});
 
         assert.deepEqual(description.prompts.map(prompt => [prompt.name, prompt.displayName, prompt.group, prompt.profile, prompt.state]), [
@@ -92,26 +91,25 @@ describe('describePrompts', () => {
             ['ask-questions.txt', 'Questions for you', 'planning', 'generation profile', 'built-in'],
             ['generate-arc.txt', 'Arc outline', 'planning', 'generation profile', 'built-in'],
             ['check-plan.txt', 'Plan check', 'planning', 'generation profile', 'built-in'],
-            ['extract-knowledge.txt', 'Knowledge update', 'tracker', 'tracker profile', 'built-in'],
-            ['find-appearance.txt', 'Appearance search', 'tracker', 'tracker profile', 'built-in'],
-            ['seed-state.txt', 'Standing state seed', 'tracker', 'tracker profile', 'built-in'],
+            ['watch-reply.txt', 'Reply watcher', 'tracker', 'tracker profile', 'built-in'],
+            ['update-memory.txt', 'Batch memory update', 'tracker', 'tracker profile', 'built-in'],
         ]);
         assert.equal(description.editedCount, 0);
     });
 
     it('a built-in prompt sends its built-in text and lists its placeholders once, in order of first use', () => {
-        const knowledgeUpdate = describePrompts(builtInTexts(), {}).prompts[4];
+        const watcher = describePrompts(builtInTexts(), {}).prompts[4];
 
-        assert.deepEqual(knowledgeUpdate, {
-            name: 'extract-knowledge.txt',
-            displayName: 'Knowledge update',
+        assert.deepEqual(watcher, {
+            name: 'watch-reply.txt',
+            displayName: 'Reply watcher',
             group: 'tracker',
-            runs: 'After every reply: who learned what, beats, clue claims',
+            runs: 'After each reply: presence, beat fulfillment, secret reveals, clue checks',
             profile: 'tracker profile',
             state: 'built-in',
-            text: 'Read {{MESSAGES}} as {{PERSONA}}; claims {{CLAIMED_CLUES}}; again {{MESSAGES}}',
-            builtIn: 'Read {{MESSAGES}} as {{PERSONA}}; claims {{CLAIMED_CLUES}}; again {{MESSAGES}}',
-            placeholders: ['MESSAGES', 'PERSONA', 'CLAIMED_CLUES'],
+            text: 'Watch {{MESSAGES}} for {{CHARACTERS}}; tasks {{TASKS_CONTEXT}}; again {{MESSAGES}}',
+            builtIn: 'Watch {{MESSAGES}} for {{CHARACTERS}}; tasks {{TASKS_CONTEXT}}; again {{MESSAGES}}',
+            placeholders: ['MESSAGES', 'CHARACTERS', 'TASKS_CONTEXT'],
             missing: [],
             unknown: [],
         });
@@ -128,14 +126,14 @@ describe('describePrompts with saved edits', () => {
     });
 
     it('an edit saved against the current built-in text is edited and sends the edit', () => {
-        savePromptEdit('seed-state.txt', 'Seed {{CHARACTER}} briefly', 'Seed {{CHARACTER}}');
+        savePromptEdit('update-memory.txt', 'Update {{CAST}} briefly from {{MESSAGES}}', 'Update {{CAST}} from {{MESSAGES}}');
 
         const description = describePrompts(builtInTexts(), extension_settings.story_arc.promptOverrides);
-        const seed = description.prompts[6];
+        const batch = description.prompts[5];
 
-        assert.equal(seed.state, 'edited');
-        assert.equal(seed.text, 'Seed {{CHARACTER}} briefly');
-        assert.equal(seed.builtIn, 'Seed {{CHARACTER}}');
+        assert.equal(batch.state, 'edited');
+        assert.equal(batch.text, 'Update {{CAST}} briefly from {{MESSAGES}}');
+        assert.equal(batch.builtIn, 'Update {{CAST}} from {{MESSAGES}}');
         assert.equal(description.editedCount, 1);
     });
 
@@ -155,37 +153,37 @@ describe('describePrompts with saved edits', () => {
     });
 
     it('reports a removed placeholder as missing and an added one as unknown, by name', () => {
-        savePromptEdit('extract-knowledge.txt', 'Read {{MESSAGES}} as {{PERSONA}} in {{SCENE}}', 'Read {{MESSAGES}} as {{PERSONA}}; claims {{CLAIMED_CLUES}}; again {{MESSAGES}}');
+        savePromptEdit('watch-reply.txt', 'Watch {{MESSAGES}} for {{CHARACTERS}} in {{SCENE}}', 'Watch {{MESSAGES}} for {{CHARACTERS}}; tasks {{TASKS_CONTEXT}}; again {{MESSAGES}}');
 
-        const knowledgeUpdate = describePrompts(builtInTexts(), extension_settings.story_arc.promptOverrides).prompts[4];
+        const watcher = describePrompts(builtInTexts(), extension_settings.story_arc.promptOverrides).prompts[4];
 
-        assert.deepEqual(knowledgeUpdate.placeholders, ['MESSAGES', 'PERSONA', 'CLAIMED_CLUES']);
-        assert.deepEqual(knowledgeUpdate.missing, ['CLAIMED_CLUES']);
-        assert.deepEqual(knowledgeUpdate.unknown, ['SCENE']);
+        assert.deepEqual(watcher.placeholders, ['MESSAGES', 'CHARACTERS', 'TASKS_CONTEXT']);
+        assert.deepEqual(watcher.missing, ['TASKS_CONTEXT']);
+        assert.deepEqual(watcher.unknown, ['SCENE']);
     });
 
     it('editedCount counts edited and changed prompts, not built-in ones', () => {
         savePromptEdit('ask-questions.txt', 'Ask briefly about {{USER_DIRECTION}}', 'Ask about {{USER_DIRECTION}}');
         savePromptEdit('generate-arc.txt', 'Plan {{TIER_BLOCK}}', 'Plan the old way');
-        savePromptEdit('find-appearance.txt', 'Look for {{CHARACTER}} in {{PASSAGES}}', 'Find {{CHARACTER}} in {{PASSAGES}}');
+        savePromptEdit('update-memory.txt', 'Update {{CAST}} from {{MESSAGES}} fast', 'Update {{CAST}} from {{MESSAGES}}');
 
         const description = describePrompts(builtInTexts(), extension_settings.story_arc.promptOverrides);
 
-        assert.deepEqual(description.prompts.map(prompt => prompt.state), ['built-in', 'edited', 'changed', 'built-in', 'built-in', 'edited', 'built-in']);
+        assert.deepEqual(description.prompts.map(prompt => prompt.state), ['built-in', 'edited', 'changed', 'built-in', 'built-in', 'edited']);
         assert.equal(description.editedCount, 3);
     });
 });
 
 describe('checkPromptPlaceholders, the check of a draft while the player types', () => {
     it('names the placeholders the draft drops and the ones it adds, against the built-in text', () => {
-        const check = checkPromptPlaceholders('Read {{MESSAGES}}; claims {{CLAIMED_CLUES}}; again {{MESSAGES}}', 'Read {{MESSAGES}} in {{SCENE}}');
+        const check = checkPromptPlaceholders('Watch {{MESSAGES}}; tasks {{TASKS_CONTEXT}}; again {{MESSAGES}}', 'Watch {{MESSAGES}} in {{SCENE}}');
 
-        assert.deepEqual(check, { placeholders: ['MESSAGES', 'CLAIMED_CLUES'], missing: ['CLAIMED_CLUES'], unknown: ['SCENE'] });
+        assert.deepEqual(check, { placeholders: ['MESSAGES', 'TASKS_CONTEXT'], missing: ['TASKS_CONTEXT'], unknown: ['SCENE'] });
     });
 
     it('finds nothing wrong with the built-in text itself', () => {
-        const check = checkPromptPlaceholders('Find {{CHARACTER}} in {{PASSAGES}}', 'Find {{CHARACTER}} in {{PASSAGES}}');
+        const check = checkPromptPlaceholders('Update {{CAST}} from {{MESSAGES}}', 'Update {{CAST}} from {{MESSAGES}}');
 
-        assert.deepEqual(check, { placeholders: ['CHARACTER', 'PASSAGES'], missing: [], unknown: [] });
+        assert.deepEqual(check, { placeholders: ['CAST', 'MESSAGES'], missing: [], unknown: [] });
     });
 });

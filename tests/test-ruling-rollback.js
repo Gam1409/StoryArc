@@ -2,7 +2,6 @@ import { describe, it, before, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { extension_settings, chat_metadata, chat, ConnectionManagerRequestService } from '../tests/mocks/st-mocks.js';
 import { removeRulingsFrom } from '../lib/planning/beat-completion.js';
-import { updateKnowledgeAfterEdit } from '../lib/knowledge/ledger.js';
 import { renderProgressDisplay } from '../lib/ui/progress.js';
 
 const originalFetch = globalThis.fetch;
@@ -231,89 +230,5 @@ describe('onMessageSwiped — a swipe removes no ruling', () => {
             { id: 'r1', text: 'Aegis is NOT her defender.', at: 3, messageId: 'm3', answeredAt: 4 },
             { id: 'r2', text: 'Sundown is a mentor, not a partner.', at: 5, messageId: 'm5' },
         ]);
-    });
-});
-
-describe('updateKnowledgeAfterEdit — the edit removes the rulings whose quote is gone from the message', () => {
-    beforeEach(() => fillChat());
-
-    it('a re-extraction quoting the edited line stores it again; a ruling of another message stays', async () => {
-        storeChat({ arcs: [sirenAct([
-            { id: 'r1', text: 'Comics, not police procedural.', at: 1, messageId: 'm1' },
-            { id: 'r2', text: 'Aegis is NOT her defender.', at: 3, messageId: 'm3' },
-        ])] });
-        chat[3].mes = '[OOC: Aegis is NOT her partner.] Siren walks alone.';
-        installExtraction([answerWithRulings([{ arcs: ['siren001'], quote: 'Aegis is NOT her partner.', at: 3 }])]);
-
-        const result = await updateKnowledgeAfterEdit(3);
-
-        assert.deepEqual(storedRulings(), [
-            { id: 'r1', text: 'Comics, not police procedural.', at: 1, messageId: 'm1' },
-            { id: 'r2', text: 'Aegis is NOT her partner.', at: 3, messageId: 'm3' },
-        ]);
-        assert.equal(result.beatsChanged, true);
-    });
-
-    it('a ruling the player edited out is gone, and the card refreshes', async () => {
-        storeChat({ arcs: [sirenAct([{ id: 'r1', text: 'Aegis is NOT her defender.', at: 3, messageId: 'm3' }])] });
-        chat[3].mes = 'Siren walks alone.';
-        installExtraction([answerWithRulings([])]);
-
-        const result = await updateKnowledgeAfterEdit(3);
-
-        assert.deepEqual(storedRulings(), []);
-        assert.equal(result.beatsChanged, true);
-    });
-
-    it('an answered ruling whose quote is still in the edited text stays answered, and the re-extraction does not store it again', async () => {
-        storeChat({ arcs: [sirenAct([{ id: 'r1', text: 'Aegis is NOT her defender.', at: 3, messageId: 'm3', answeredAt: 4 }])] });
-        chat[3].mes = '[OOC: Aegis is NOT her defender.] Siren walks the strip alone.';
-        installExtraction([answerWithRulings([{ arcs: ['siren001'], quote: 'Aegis is NOT her defender.', at: 3 }])]);
-
-        await updateKnowledgeAfterEdit(3);
-
-        assert.deepEqual(storedRulings(), [{ id: 'r1', text: 'Aegis is NOT her defender.', at: 3, messageId: 'm3', answeredAt: 4 }]);
-    });
-
-    it('a typo fix elsewhere in the message keeps an answered pick with its option, even when the re-extraction reports nothing', async () => {
-        storeChat({ arcs: [sirenAct([
-            { id: 'r1', text: 'Option one', chose: 'Sundown trains her.', at: 3, messageId: 'm3', answeredAt: 4 },
-        ])] });
-        chat[3].mes = 'Option one. Siren walks alone.';
-        installExtraction([answerWithRulings([])]);
-
-        const result = await updateKnowledgeAfterEdit(3);
-
-        assert.deepEqual(storedRulings(), [
-            { id: 'r1', text: 'Option one', chose: 'Sundown trains her.', at: 3, messageId: 'm3', answeredAt: 4 },
-        ]);
-        assert.equal(result.beatsChanged, false);
-    });
-
-    it('of two rulings in the edited message, only the one whose quote is gone is removed', async () => {
-        storeChat({ arcs: [sirenAct([
-            { id: 'r1', text: 'Aegis is NOT her defender.', at: 3, messageId: 'm3', answeredAt: 4 },
-            { id: 'r2', text: 'Siren walks alone.', at: 3, messageId: 'm3' },
-        ])] });
-        chat[3].mes = '[OOC: Aegis is NOT her defender.] Siren walks with Sundown.';
-        installExtraction([answerWithRulings([])]);
-
-        const result = await updateKnowledgeAfterEdit(3);
-
-        assert.deepEqual(storedRulings(), [{ id: 'r1', text: 'Aegis is NOT her defender.', at: 3, messageId: 'm3', answeredAt: 4 }]);
-        assert.equal(result.beatsChanged, true);
-    });
-
-    it('a ruling without a message id goes by the edited message\'s index', async () => {
-        storeChat({ arcs: [sirenAct([
-            { id: 'r1', text: 'Comics, not police procedural.', at: 1 },
-            { id: 'r2', text: 'Aegis is NOT her defender.', at: 3 },
-        ])] });
-        chat[3].mes = 'Siren walks alone.';
-        installExtraction([answerWithRulings([])]);
-
-        await updateKnowledgeAfterEdit(3);
-
-        assert.deepEqual(storedRulings(), [{ id: 'r1', text: 'Comics, not police procedural.', at: 1 }]);
     });
 });

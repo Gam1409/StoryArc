@@ -74,8 +74,6 @@ describe('setupSettingsPanelEvents', () => {
             'change #story-arc-knowledge-appearance',
             'change #story-arc-knowledge-details',
             'change #story-arc-knowledge-enabled',
-            'change #story-arc-knowledge-interval',
-            'change #story-arc-knowledge-state',
             'change #story-arc-profile',
             'change #story-arc-tracker-profile',
             'click #story-arc-create-preset-btn',
@@ -87,7 +85,6 @@ describe('setupSettingsPanelEvents', () => {
             'click #story-arc-settings .story-arc-close-arc-btn',
             'click #story-arc-settings .story-arc-ignore-stall-btn',
             'click #story-arc-settings .story-arc-stall-btn',
-            'click .story-arc-knowledge-names-btn',
             'mousedown #story-arc-profile, #story-arc-tracker-profile',
         ]);
     });

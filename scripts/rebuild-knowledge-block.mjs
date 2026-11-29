@@ -17,7 +17,7 @@
  * retractions, merges and hand edits made later are not undone.
  */
 import fs from 'node:fs';
-import { buildKnowledgeBlock } from '../lib/knowledge/ledger.js';
+import { buildKnowledgeBlock } from '../lib/knowledge/memory-batch.js';
 import { ledgerAtMessage } from './ledger-at-message.mjs';
 
 const args = process.argv.slice(2);

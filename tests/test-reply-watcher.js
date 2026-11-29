@@ -1,0 +1,285 @@
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { chat, chat_metadata, extension_settings, ConnectionManagerRequestService } from './mocks/st-mocks.js';
+import {
+    applyWatchAnswer, buildWatchReplyVariables, findPrecedingOocUserMessage,
+    listRecognisableBeats, rollBackWatcherFrom, watchAfterEdit, watchAfterReply, watchAfterSwipe,
+} from '../lib/knowledge/reply-watcher.js';
+import { findQuoteInText } from '../lib/knowledge/ledger-ops.js';
+import { clearTemplateCache } from '../lib/planning/generator.js';
+import { processSignalResults } from '../lib/injection/signals.js';
+
+const WATCH_TEMPLATE = readFileSync(new URL('../prompts/watch-reply.txt', import.meta.url), 'utf8');
+const originalFetch = globalThis.fetch;
+const originalSendRequest = ConnectionManagerRequestService.sendRequest;
+
+function setupChat(messages, arcs = [], ledger = null) {
+    chat.length = 0;
+    chat.push(...messages);
+    chat_metadata.story_arc = {
+        version: 1,
+        arcs,
+        settings: { autoTrack: true },
+        knowledge: ledger || {
+            characters: [{ id: 'c_ellie', name: 'Ellie', aliases: ['Dice'], scenesSeen: 1 }],
+            facts: [],
+            scene: { at: null, present: [] },
+            sceneHistory: [],
+            meetings: [],
+            lastUpdatedAt: null,
+        },
+    };
+}
+
+function makeAct() {
+    return {
+        id: 'act00001-full-id',
+        title: 'The View From the Gallery',
+        status: 'active',
+        tier: 'act',
+        focus: 'normal',
+        messageStart: 0,
+        lastFulfilledAt: 0,
+        estimatedLength: 80,
+        secrets: [
+            { id: 'gallery_owner', content: 'Marcus owns the gallery under a shell company.', revealPhase: 'climax', disclosed: false, holders: ['Marcus'] },
+        ],
+        foreshadowing: [
+            { id: 'cufflink', clue: 'A silver cufflink engraved with a crow', target: 'secret:gallery_owner', planted: false },
+        ],
+        triggers: [],
+        beats: [
+            {
+                id: 'bracers_off',
+                pressure: 'Someone wants Ellie to test her limits off-site.',
+                intention: 'Ellie has removed her power bracers off-site in front of a witness.',
+                flexibility: 'Must involve the bracers actually coming off outside school; mere talk or a locker apology does not count.',
+                status: 'active',
+                unlockAfter: [],
+                optional: false,
+            },
+        ],
+    };
+}
+
+describe('findQuoteInText', () => {
+    it('matches normalized quotes across smart quotes, markdown, and whitespace', () => {
+        const prose = '*She unclasped the heavy bracers* and set them on the **steel** table.';
+        assert.equal(findQuoteInText('She unclasped the heavy bracers and set them', prose), true);
+        assert.equal(findQuoteInText('bracers', prose), false, 'too short (< 10 chars)');
+        assert.equal(findQuoteInText('She handed him the briefcase in the alley.', prose), false);
+    });
+});
+
+describe('buildWatchReplyVariables — conditional tasks', () => {
+    it('asks ONLY for present when no arc is active, no clue claims, and no OOC rewrite', () => {
+        const ledger = { characters: [{ id: 'c1', name: 'Ellie', aliases: ['Dice'] }] };
+        const messages = [
+            { is_user: true, name: 'Ellie', mes: 'I walk into the cafe.' },
+            { is_user: false, name: 'Narrator', mes: 'Noor waves from the counter.' },
+        ];
+        const vars = buildWatchReplyVariables({
+            ledger,
+            chatMessages: messages,
+            fromIndex: 0,
+            messageIndex: 1,
+            tasks: { present: true, fulfilled: false, revealedSecrets: false, plantedClues: false, rewrite: false },
+        });
+        assert.equal(vars.TASKS_CONTEXT, '');
+        assert.ok(vars.TASKS_INSTRUCTIONS.includes('"present"'));
+        assert.equal(vars.TASKS_INSTRUCTIONS.includes('"fulfilled"'), false);
+        assert.equal(vars.TASKS_INSTRUCTIONS.includes('"isRewrite"'), false);
+    });
+
+    it('includes flexibility (Required bar) alongside open beat intentions', () => {
+        const arc = makeAct();
+        const vars = buildWatchReplyVariables({
+            ledger: { characters: [] },
+            chatMessages: [{ is_user: false, name: 'Narrator', mes: 'She apologized at the locker.' }],
+            fromIndex: 0,
+            messageIndex: 0,
+            recognisableArcs: listRecognisableBeats([arc]),
+            tasks: { present: true, fulfilled: true },
+        });
+        assert.ok(vars.TASKS_CONTEXT.includes('Ellie has removed her power bracers off-site in front of a witness.'));
+        assert.ok(vars.TASKS_CONTEXT.includes('Required bar: Must involve the bracers actually coming off outside school'));
+        assert.ok(vars.TASKS_INSTRUCTIONS.includes('"quote"'));
+    });
+
+    it('detects preceding OOC user messages for C4 rewrite check only when present', () => {
+        const normalChat = [
+            { is_user: false, mes: 'Earlier story reply.' },
+            { is_user: true, mes: 'I open the door.' },
+            { is_user: false, mes: 'The room is empty.' },
+        ];
+        assert.equal(findPrecedingOocUserMessage(normalChat, 2), null);
+
+        const oocChat = [
+            { is_user: false, mes: 'Earlier story reply.' },
+            { is_user: true, mes: '[OOC: Please rewrite that — Noor would not know about the key.]' },
+            { is_user: false, mes: 'Noor pauses at the door, unaware of the key.' },
+        ];
+        assert.equal(findPrecedingOocUserMessage(oocChat, 2), 1);
+    });
+});
+
+describe('applyWatchAnswer — quote verification, presence, clues, secrets', () => {
+    beforeEach(() => {
+        extension_settings.story_arc = { enabled: true, knowledgeTracker: { enabled: true } };
+    });
+
+    afterEach(() => {
+        delete extension_settings.story_arc;
+        delete chat_metadata.story_arc;
+        chat.length = 0;
+    });
+
+    it('creates minimal character record on first presence (StoryImage contract) and ignores unnamed furniture', async () => {
+        const arc = makeAct();
+        setupChat([
+            { is_user: true, name: 'Ellie', mes: 'I step inside.' },
+            { is_user: false, name: 'Narrator', mes: 'Noor stands beside a guard.' },
+        ], [arc]);
+        const ledger = chat_metadata.story_arc.knowledge;
+
+        const res = await applyWatchAnswer({
+            ledger,
+            activeArcs: [arc],
+            answer: { present: ['c_ellie', 'Noor', 'a guard'] },
+            messageIndex: 1,
+            messageId: 'm1',
+            coveredText: 'Noor stands beside a guard.',
+            tasks: { present: true },
+        });
+
+        assert.equal(res.ledgerChanged, true);
+        const noor = ledger.characters.find(c => c.name === 'Noor');
+        assert.ok(noor, 'minimal record created for Noor');
+        assert.equal(ledger.characters.some(c => /guard/i.test(c.name)), false, 'unnamed furniture ignored');
+        assert.deepEqual(ledger.scene, { at: 1, messageId: 'm1', present: ['c_ellie', noor.id] });
+        assert.equal(ledger.lastUpdatedAt, 1);
+        assert.equal(noor.scenesSeen, 1);
+        assert.equal(ledger.meetings.length, 1);
+    });
+
+    it('rejects a beat fulfillment whose quote is NOT in the message text and accepts one whose quote IS', async () => {
+        const arc = makeAct();
+        const prose = 'Ellie unclasped both bracers in the warehouse and dropped them on the crate while Noor watched.';
+        setupChat([{ is_user: false, name: 'Narrator', mes: prose, extra: { story_arc_message_id: 'm0' } }], [arc]);
+        const ledger = chat_metadata.story_arc.knowledge;
+
+        // Hallucinated quote rejected
+        const rejected = await applyWatchAnswer({
+            ledger,
+            activeArcs: [arc],
+            answer: { fulfilled: [{ id: 'act00001:bracers_off', quote: 'She apologized softly by the school lockers.' }] },
+            messageIndex: 0,
+            coveredText: prose,
+            tasks: { fulfilled: true },
+        });
+        assert.equal(rejected.beatsChanged, false);
+        assert.equal(arc.beats[0].status, 'active');
+
+        // Verbatim quote accepted -> act marks readyToClose (not silently closed)
+        const accepted = await applyWatchAnswer({
+            ledger,
+            activeArcs: [arc],
+            answer: { fulfilled: [{ id: 'act00001:bracers_off', quote: 'Ellie unclasped both bracers in the warehouse' }] },
+            messageIndex: 0,
+            coveredText: prose,
+            tasks: { fulfilled: true },
+        });
+        assert.equal(accepted.beatsChanged, true);
+        assert.equal(arc.beats[0].status, 'completed');
+        assert.equal(arc.status, 'active');
+        assert.equal(arc.readyToClose, true);
+    });
+
+    it('records quote-verified revealed secrets and settles #87 planted clue claims', async () => {
+        const arc = makeAct();
+        const prose = 'Marcus tapped his silver cufflink engraved with a crow. "I own the gallery through Meridian Holdings," he admitted.';
+        setupChat([{ is_user: false, name: 'Narrator', mes: prose, extra: { story_arc_message_id: 'm0' } }], [arc]);
+        const ledger = chat_metadata.story_arc.knowledge;
+        ledger.characters.push({ id: 'c_marcus', name: 'Marcus', aliases: [], scenesSeen: 1 });
+        await processSignalResults([{ arcId: 'act00001', beatId: 'cufflink', verb: 'PLANTED' }], [arc], 0);
+
+        const res = await applyWatchAnswer({
+            ledger,
+            activeArcs: [arc],
+            answer: {
+                present: ['c_ellie', 'c_marcus'],
+                revealedSecrets: [{ id: 'act00001:gallery_owner', quote: 'I own the gallery through Meridian Holdings' }],
+                plantedClues: ['act00001:cufflink'],
+            },
+            messageIndex: 0,
+            messageId: 'm0',
+            coveredText: prose,
+            claimedClues: [{ ref: 'act00001:cufflink', arcId: arc.id, id: 'cufflink', at: 0, clue: 'A silver cufflink' }],
+            tasks: { present: true, revealedSecrets: true, plantedClues: true },
+        });
+
+        assert.equal(res.ledgerChanged, true);
+        assert.equal(ledger.facts.length, 1);
+        assert.deepEqual(ledger.facts[0].secret, { arcId: arc.id, secretId: 'gallery_owner' });
+        assert.equal(chat_metadata.story_arc.pendingMarks[0].confirmed, true);
+    });
+});
+
+describe('watchAfterReply, rollBackWatcherFrom, watchAfterSwipe, watchAfterEdit', () => {
+    beforeEach(() => {
+        clearTemplateCache();
+        extension_settings.story_arc = { enabled: true, defaultConnectionProfile: 'p1', knowledgeTracker: { enabled: true } };
+        globalThis.fetch = async () => new Response(WATCH_TEMPLATE);
+    });
+
+    afterEach(() => {
+        globalThis.fetch = originalFetch;
+        ConnectionManagerRequestService.sendRequest = originalSendRequest;
+        delete extension_settings.story_arc;
+        delete chat_metadata.story_arc;
+        chat.length = 0;
+        clearTemplateCache();
+    });
+
+    it('stamps story_arc_message_id, rolls back on delete/swipe, and skips no-op edits', async () => {
+        setupChat([
+            { is_user: true, name: 'Ellie', mes: 'Hello Noor.' },
+            { is_user: false, name: 'Narrator', mes: 'Noor smiles across the room.' },
+        ]);
+        let calls = 0;
+        ConnectionManagerRequestService.sendRequest = async () => {
+            calls++;
+            const text = JSON.stringify({ present: ['c_ellie', 'Noor'] });
+            return () => (async function* () { yield { text }; })();
+        };
+
+        const first = await watchAfterReply(1);
+        assert.equal(first.ledgerChanged, true);
+        assert.ok(chat[1].extra?.story_arc_message_id, 'message id stamped for StoryImage');
+        assert.equal(calls, 1);
+
+        // No-op edit (same text) skips LLM call
+        const noopEdit = await watchAfterEdit(1);
+        assert.equal(noopEdit.ledgerChanged, false);
+        assert.equal(calls, 1);
+
+        // Real edit re-watches
+        chat[1].mes = 'Noor frowns across the room.';
+        await watchAfterEdit(1);
+        assert.equal(calls, 2);
+
+        // Delete message 1 rolls back scene & lastUpdatedAt
+        chat.length = 1;
+        const rolled = await rollBackWatcherFrom(1);
+        assert.equal(rolled, true);
+        assert.equal(chat_metadata.story_arc.knowledge.lastUpdatedAt, null);
+        assert.deepEqual(chat_metadata.story_arc.knowledge.scene.present, []);
+
+        // Swipe on an empty slot rolls back without calling LLM
+        chat.push({ is_user: false, name: 'Narrator', mes: '' });
+        const swiped = await watchAfterSwipe(1);
+        assert.equal(swiped.beatsChanged, false);
+        assert.equal(calls, 2);
+    });
+});

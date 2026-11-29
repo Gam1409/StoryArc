@@ -104,11 +104,11 @@ describe('buildPromptsContent — Last sent summary line', () => {
 describe('buildPromptsContent — the template view', () => {
     it('names each missing and unknown placeholder in its own warning, and counts the filled ones', () => {
         const html = buildPromptsContent(popupView({
-            draft: { text: 'Read {{MESSAGES}} and {{MOOD}}.', missing: ['LEDGER', 'CLAIMED_CLUES'], unknown: ['MOOD'] },
+            draft: { text: 'Read {{MESSAGES}} and {{MOOD}}.', missing: ['LEDGER', 'TASKS_CONTEXT'], unknown: ['MOOD'] },
         }));
 
         assert.ok(html.includes('<code>{{LEDGER}}</code> is missing: what Story Arc fills in there never reaches the model.'), html);
-        assert.ok(html.includes('<code>{{CLAIMED_CLUES}}</code> is missing: the narrator\'s clue claims never reach the check, so every PLANTED claim is dropped.'), html);
+        assert.ok(html.includes('<code>{{TASKS_CONTEXT}}</code> is missing: open beats, secrets, and clue claims never reach the watcher.'), html);
         assert.ok(html.includes('<code>{{MOOD}}</code> is not in this prompt\'s built-in text: Story Arc may not fill it in, and then the model gets it as written.'), html);
         assert.ok(html.includes('Fills 1 of 3 placeholders · 31 characters'), html);
     });

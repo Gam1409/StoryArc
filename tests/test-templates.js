@@ -8,10 +8,11 @@ describe('loadTemplate', () => {
         await assert.rejects(loadTemplate('unknown-pass.txt'), /Invalid template: unknown-pass\.txt/);
     });
 
-    it('accepts the standing state seed prompt', async () => {
-        // Loading may fail for other reasons in the test runner; it must not be refused by name.
-        const failure = await loadTemplate('seed-state.txt').then(() => null, err => err);
-        assert.doesNotMatch(String(failure), /Invalid template/);
+    it('accepts the watcher and batch memory prompts', async () => {
+        for (const name of ['watch-reply.txt', 'update-memory.txt']) {
+            const failure = await loadTemplate(name).then(() => null, err => err);
+            assert.doesNotMatch(String(failure), /Invalid template/, name);
+        }
     });
 });
 

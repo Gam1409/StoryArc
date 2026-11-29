@@ -1,0 +1,225 @@
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { chat, chat_metadata, extension_settings, mockSortedEntries, ConnectionManagerRequestService } from './mocks/st-mocks.js';
+import {
+    applyMemoryBatchAnswer, BATCH_INTERVAL, buildKnowledgeBlock, isCoveredByLorebook,
+    listVoiceAnchorCandidates, maybeRunMemoryBatch, SETTLE_LAG,
+} from '../lib/knowledge/memory-batch.js';
+import { migrateKnowledgeLedger } from '../lib/knowledge/ledger-ops.js';
+import { clearTemplateCache } from '../lib/planning/generator.js';
+import { estimateTokens } from '../lib/context/chat-history.js';
+
+const BATCH_TEMPLATE = readFileSync(new URL('../prompts/update-memory.txt', import.meta.url), 'utf8');
+const originalFetch = globalThis.fetch;
+const originalSendRequest = ConnectionManagerRequestService.sendRequest;
+
+function baseLedger() {
+    return {
+        characters: [
+            { id: 'c_ellie', name: 'Ellie', aliases: ['Dice'], scenesSeen: 5, details: { age: [{ value: '18', at: null, by: 'user' }] } },
+            { id: 'c_noor', name: 'Noor', aliases: [], scenesSeen: 3 },
+            { id: 'c_dougal', name: 'Dougal', aliases: [], scenesSeen: 1 },
+            { id: 'c_vera', name: 'Vera', aliases: [], scenesSeen: 4 },
+        ],
+        facts: [],
+        scene: { at: 20, present: ['c_ellie', 'c_noor'] },
+        sceneHistory: [],
+        meetings: [
+            { at: 5, present: ['c_ellie', 'c_noor', 'c_dougal', 'c_vera'] },
+        ],
+        lastUpdatedAt: 20,
+    };
+}
+
+describe('voice anchor eligibility & lorebook deduplication', () => {
+    it('selects recurring characters (>=3 scenes) without an anchor and NOT covered by an enabled lorebook entry', () => {
+        const ledger = baseLedger();
+        const lorebook = [
+            { uid: 1, comment: 'Ellie Masters — Hero Sheet', key: ['Ellie', 'Dice'], disable: false },
+            { uid: 2, comment: 'Disabled Noor draft', key: ['Noor'], disable: true },
+        ];
+        assert.equal(isCoveredByLorebook(ledger.characters[0], lorebook), true);
+        assert.equal(isCoveredByLorebook(ledger.characters[1], lorebook), false);
+
+        const candidates = listVoiceAnchorCandidates(ledger, lorebook);
+        assert.deepEqual(candidates.map(c => c.id), ['c_noor', 'c_vera']);
+    });
+});
+
+describe('applyMemoryBatchAnswer', () => {
+    it('writes voice anchors once, respects user-locked details, updates StoryImage appearance, records restricted facts, and merges duplicates', () => {
+        const ledger = baseLedger();
+        ledger.characters.push({ id: 'c_dup', name: 'Noor Haddad', aliases: [], scenesSeen: 1 });
+
+        const counts = applyMemoryBatchAnswer({
+            ledger,
+            answer: {
+                voiceAnchors: [
+                    { id: 'c_noor', anchor: 'Warm dry humour, fast hands; dark curls pinned back, ink-stained fingers.' },
+                    { id: 'c_dougal', anchor: 'Should be ignored because scenesSeen < 3.' },
+                ],
+                details: [
+                    { id: 'c_ellie', kind: 'age', value: '16' }, // user-locked -> must stay 18!
+                    { id: 'c_noor', kind: 'hair', value: 'dark curls' },
+                    { id: 'c_noor', kind: 'role', value: 'archivist' },
+                ],
+                learned: [
+                    { text: 'Noor forged the harbour manifests', holders: ['c_noor', 'c_ellie'], how: 'told', toldBy: 'c_noor' },
+                ],
+                merges: [
+                    { keep: 'c_noor', merge: 'c_dup' },
+                ],
+            },
+            windowEnd: 15,
+            windowEndId: 'm15',
+            lorebookEntries: [],
+            withDetails: true,
+            withAppearance: true,
+        });
+
+        assert.equal(counts.anchorsWritten, 1);
+        assert.equal(counts.merges, 1);
+        const ellie = ledger.characters.find(c => c.id === 'c_ellie');
+        const noor = ledger.characters.find(c => c.id === 'c_noor');
+        const dougal = ledger.characters.find(c => c.id === 'c_dougal');
+        assert.equal(ellie.details.age.at(-1).value, '18', 'user-locked age preserved');
+        assert.equal(noor.voiceAnchor, 'Warm dry humour, fast hands; dark curls pinned back, ink-stained fingers.');
+        assert.equal(noor.details.hair.at(-1).value, 'dark curls');
+        assert.equal(noor.details.role.at(-1).value, 'archivist');
+        assert.ok(noor.aliases.includes('Noor Haddad'));
+        assert.equal(dougal.voiceAnchor, undefined);
+        assert.equal(ledger.facts.length, 1);
+        assert.equal(ledger.facts[0].text, 'Noor forged the harbour manifests');
+    });
+});
+
+describe('buildKnowledgeBlock — slim depth-1 formatting', () => {
+    it('includes voice anchor and appearance for present characters, intersects Has met with covered characters only, and skips recent shared recaps while keeping asymmetric secrets', () => {
+        const ledger = baseLedger();
+        ledger.characters[1].voiceAnchor = 'Warm dry humour; dark curls.';
+        ledger.characters[1].details = { hair: [{ value: 'dark curls', at: 10 }], role: [{ value: 'archivist', at: 10 }] };
+        // Add 25 extra characters that Ellie met long ago — none are present or talked about.
+        for (let i = 0; i < 25; i++) {
+            const id = `c_extra_${i}`;
+            ledger.characters.push({ id, name: `Extra${i}`, aliases: [], scenesSeen: 1 });
+            ledger.meetings.push({ at: 2, present: ['c_ellie', id] });
+        }
+        ledger.facts = [
+            // Recent recap shared by ALL present characters (Ellie & Noor) -> SKIPPED!
+            { id: 'f_recap', text: 'They rolled a 5 on the die', public: false, holders: [
+                { characterId: 'c_ellie', how: 'witnessed', toldBy: null, at: 19 },
+                { characterId: 'c_noor', how: 'witnessed', toldBy: null, at: 19 },
+            ] },
+            // Recent ASYMMETRIC secret (only Ellie knows, Noor is present and does NOT know) -> KEPT!
+            { id: 'f_asym', text: 'Ellie hid the real key in her boot', public: false, holders: [
+                { characterId: 'c_ellie', how: 'witnessed', toldBy: null, at: 19 },
+            ] },
+            // Older shared secret -> KEPT!
+            { id: 'f_old', text: 'Ellie is Dice', public: false, holders: [
+                { characterId: 'c_ellie', how: 'witnessed', toldBy: null, at: 2 },
+                { characterId: 'c_noor', how: 'witnessed', toldBy: null, at: 2 },
+            ] },
+            // Public fact -> SKIPPED (restricted facts only)!
+            { id: 'f_pub', text: 'The mayor resigned on TV', public: true, holders: [
+                { characterId: 'c_ellie', how: 'witnessed', toldBy: null, at: 3 },
+            ] },
+        ];
+
+        const chatMessages = Array.from({ length: 21 }, (_, idx) => ({
+            is_user: idx % 2 === 0,
+            mes: idx === 20 ? 'Have you heard from Dougal today?' : `Turn ${idx}`,
+        }));
+
+        const block = buildKnowledgeBlock(ledger, chatMessages, true, true);
+        assert.ok(block.includes('NOOR (present)'));
+        assert.ok(block.includes('Voice & look: Warm dry humour; dark curls.'));
+        assert.ok(block.includes('Appearance: hair: dark curls'));
+        assert.ok(block.includes('DOUGAL (talked about)'));
+        // Has met is intersected strictly with covered characters (Ellie, Noor, Dougal — never Extra0..Extra24 or Vera!)
+        assert.ok(block.includes('Has met: Noor, Dougal'));
+        assert.equal(block.includes('Extra0'), false);
+        assert.equal(block.includes('Vera'), false);
+        // Facts filtering
+        assert.equal(block.includes('rolled a 5'), false, 'recent shared recap skipped');
+        assert.equal(block.includes('mayor resigned'), false, 'public fact skipped');
+        assert.ok(block.includes('- Ellie hid the real key in her boot — known only to Ellie'), 'recent asymmetric secret kept');
+        assert.ok(block.includes('- Ellie is Dice — known only to Ellie and Noor'), 'older secret kept');
+    });
+
+    it('enforces the token cap on restricted facts', () => {
+        const ledger = baseLedger();
+        for (let i = 0; i < 60; i++) {
+            ledger.facts.push({
+                id: `f_${i}`,
+                text: `Secret fact number ${i} about a hidden transaction in the docks warehouse that nobody else knows.`,
+                public: false,
+                holders: [{ characterId: 'c_ellie', how: 'witnessed', toldBy: null, at: i }],
+            });
+        }
+        const block = buildKnowledgeBlock(ledger, [], false, false, 300);
+        assert.ok(estimateTokens(block) <= 300, `expected <= 300 tokens, got ${estimateTokens(block)}`);
+        assert.ok(block.includes('Secret fact number 59'), 'newest secrets kept first');
+        assert.equal(block.includes('Secret fact number 0'), false, 'oldest secrets trimmed');
+    });
+});
+
+describe('maybeRunMemoryBatch — 10-message cadence over settled text', () => {
+    beforeEach(() => {
+        clearTemplateCache();
+        extension_settings.story_arc = { enabled: true, defaultConnectionProfile: 'p1', knowledgeTracker: { enabled: true, characterDetails: true, appearance: true } };
+        mockSortedEntries.length = 0;
+        globalThis.fetch = async () => new Response(BATCH_TEMPLATE);
+    });
+
+    afterEach(() => {
+        globalThis.fetch = originalFetch;
+        ConnectionManagerRequestService.sendRequest = originalSendRequest;
+        delete extension_settings.story_arc;
+        delete chat_metadata.story_arc;
+        chat.length = 0;
+        clearTemplateCache();
+    });
+
+    it('waits until BATCH_INTERVAL settled messages exist SETTLE_LAG turns behind HEAD', async () => {
+        let calls = 0;
+        ConnectionManagerRequestService.sendRequest = async () => {
+            calls++;
+            const text = JSON.stringify({ voiceAnchors: [], details: [], learned: [], holdersAdded: [], retracted: [], merges: [] });
+            return () => (async function* () { yield { text }; })();
+        };
+
+        chat.length = 0;
+        for (let i = 0; i < BATCH_INTERVAL + SETTLE_LAG - 1; i++) {
+            chat.push({ is_user: i % 2 === 0, name: 'Test', mes: `Story turn ${i}` });
+        }
+        chat_metadata.story_arc = { version: 1, arcs: [], settings: {}, knowledge: baseLedger() };
+
+        assert.equal(await maybeRunMemoryBatch(), false, 'one short of settled threshold');
+        assert.equal(calls, 0);
+
+        chat.push({ is_user: false, name: 'Test', mes: 'Story turn threshold' });
+        assert.equal(await maybeRunMemoryBatch(), true, 'runs once threshold is reached');
+        assert.equal(calls, 1);
+        assert.equal(chat_metadata.story_arc.knowledge.lastBatchAt, chat.length - 1 - SETTLE_LAG);
+    });
+});
+
+describe('migrateKnowledgeLedger', () => {
+    it('preserves existing characters, scenes, and hand-set user details while seeding scenesSeen', () => {
+        const legacy = {
+            characters: [
+                { id: 'c1', name: 'Ellie', aliases: ['Dice'], details: { hair: [{ value: 'black bob', at: null, by: 'user' }] } },
+            ],
+            facts: [],
+            scene: { at: 10, present: ['c1'] },
+            sceneHistory: [{ at: 2, present: ['c1'] }, { at: 6, present: ['c1'] }],
+            lastUpdatedAt: 10,
+        };
+        const changed = migrateKnowledgeLedger(legacy);
+        assert.equal(changed, true);
+        assert.equal(legacy.characters[0].scenesSeen, 3);
+        assert.equal(legacy.characters[0].details.hair[0].value, 'black bob');
+        assert.equal(legacy.characters[0].details.hair[0].by, 'user');
+    });
+});

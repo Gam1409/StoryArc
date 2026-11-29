@@ -54,7 +54,7 @@ function outgoingRequest() {
     return [
         { role: 'system', content: `You are the narrator.\n${valueOf('story_arc_plan')}` },
         { role: 'assistant', content: chat[0].mes },
-        { role: 'system', content: `${valueOf('story_arc_knowledge')}\n${valueOf('story_arc_names')}` },
+        { role: 'system', content: valueOf('story_arc_knowledge') },
         { role: 'user', content: chat[1].mes },
         { role: 'system', content: valueOf('story_arc_signals') },
     ];
@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 describe('injectStoryArcPrompts — every key, where SillyTavern puts it', () => {
-    it('sets the plan in the prompt, knowledge and names in chat at depth 1, the signals at depth 0', () => {
+    it('sets the plan in the prompt, knowledge in chat at depth 1, and signals at depth 0', () => {
         storeChatState();
 
         injectStoryArcPrompts();
@@ -76,16 +76,14 @@ describe('injectStoryArcPrompts — every key, where SillyTavern puts it', () =>
         assert.deepEqual(extensionPromptCalls.map(([key, , position, depth, scan, role]) => [key, position, depth, scan, role]), [
             ['story_arc_plan', IN_PROMPT, 0, false, SYSTEM_ROLE],
             ['story_arc_knowledge', IN_CHAT, 1, false, SYSTEM_ROLE],
-            ['story_arc_names', IN_CHAT, 1, false, SYSTEM_ROLE],
             ['story_arc_signals', IN_CHAT, 0, false, SYSTEM_ROLE],
         ]);
-        const [plan, knowledge, names, signals] = extensionPromptCalls.map(call => call[1]);
+        const [plan, knowledge, signals] = extensionPromptCalls.map(call => call[1]);
         assert.ok(plan.startsWith('[STORY ARC - NARRATIVE DIRECTION]'), plan);
         assert.ok(plan.includes('=== FOREGROUNDED: "The Crane Drop" ===\n'), plan);
         assert.ok(plan.includes('CURRENT PRESSURE:\nThe crane crew wants overtime pay\n'), plan);
         assert.ok(plan.endsWith('[END STORY ARC]'), plan);
         assert.ok(knowledge.includes('NOOR (present)\n\nWHAT THE CHARACTERS HERE KNOW\n- Ellie is Dice — known only to Noor'), knowledge);
-        assert.ok(names.endsWith('\nNoor'), names);
         assert.ok(signals.includes('CONTINUATION: Continue the story from the end of the most recent'), signals);
     });
 
@@ -97,19 +95,17 @@ describe('injectStoryArcPrompts — every key, where SillyTavern puts it', () =>
         assert.deepEqual(extensionPromptCalls, [
             ['story_arc_plan', '', IN_PROMPT, 0, false, SYSTEM_ROLE],
             ['story_arc_knowledge', '', IN_CHAT, 1, false, SYSTEM_ROLE],
-            ['story_arc_names', '', IN_CHAT, 1, false, SYSTEM_ROLE],
             ['story_arc_signals', '', IN_CHAT, 0, false, SYSTEM_ROLE],
         ]);
     });
 
-    it('sets the knowledge and names keys empty while only the tracker is off', () => {
+    it('sets the knowledge key empty while only the tracker is off', () => {
         storeChatState({ tracker: false });
 
         injectStoryArcPrompts();
 
         const texts = Object.fromEntries(extensionPromptCalls.map(call => [call[0], call[1]]));
         assert.equal(texts.story_arc_knowledge, '');
-        assert.equal(texts.story_arc_names, '');
         assert.notEqual(texts.story_arc_plan, '');
         assert.notEqual(texts.story_arc_signals, '');
     });
@@ -133,7 +129,6 @@ describe('the record of the last send', () => {
         assert.deepEqual(lastSent.parts.map(({ key, position, depth }) => [key, position, depth]), [
             ['story_arc_plan', IN_PROMPT, 0],
             ['story_arc_knowledge', IN_CHAT, 1],
-            ['story_arc_names', IN_CHAT, 1],
             ['story_arc_signals', IN_CHAT, 0],
         ]);
         assert.ok(lastSent.parts[0].text.includes('The crane crew wants overtime pay'));

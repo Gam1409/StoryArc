@@ -165,7 +165,6 @@ describe('buildSentViewContent — the strip, the reader and their states', () =
         const prompts = [
             { key: 'story_arc_plan', text: texts.plan ?? '' },
             { key: 'story_arc_knowledge', text: texts.knowledge ?? '' },
-            { key: 'story_arc_names', text: texts.names ?? '' },
             { key: 'story_arc_signals', text: texts.signals ?? '' },
         ];
         return { parts: partsInReadingOrder(prompts, stamp), newestMessageIndex: 4, stampMessageIndex: 3, replyIndex: 5, savedAt: '2026-11-12T10:00:00.000Z' };
@@ -174,26 +173,25 @@ describe('buildSentViewContent — the strip, the reader and their states', () =
     function viewOf(overrides) {
         return {
             enabled: true, mode: 'next', revealed: false, selectedKey: 'story_arc_plan',
-            sent: null, next: requestOf({ plan: 'PREMISE: A strike.', knowledge: 'NOOR (present)', names: 'Noor', signals: 'CONTINUATION: Go on.' }),
+            sent: null, next: requestOf({ plan: 'PREMISE: A strike.', knowledge: 'NOOR (present)', signals: 'CONTINUATION: Go on.' }),
             budget: 3000, spoilers: noSpoilers, ...overrides,
         };
     }
 
-    it('draws the five parts in the order the narrator reads them, with their tokens', () => {
+    it('draws the four parts in the order the narrator reads them, with their tokens', () => {
         const html = buildSentViewContent(viewOf({}));
 
         const blocks = [...html.matchAll(/data-sv-part="([^"]+)"[^>]*>\s*<b>([^<]+)<\/b><span class="sv-block-tokens">([^<]+)</g)]
             .map(match => [match[1], match[2], match[3]]);
         assert.deepEqual(blocks, [
             ['story_arc_plan', 'Arc plan', '5'],
-            ['story_arc_knowledge', 'Who knows what', '4'],
-            ['story_arc_names', 'Names already in this story', '1'],
+            ['story_arc_knowledge', 'Cast &amp; who knows what', '4'],
             ['stamp', 'Message stamp', '6'],
             ['story_arc_signals', 'Pacing and checks', '5'],
         ]);
         assert.ok(html.includes('5 tokens of a 3,000 budget'), html);
         assert.ok(html.includes('<span class="sv-block-where">On message #3</span>'), html);
-        assert.ok(html.includes('Story Arc would add <b>21 tokens</b> to the next request'), html);
+        assert.ok(html.includes('Story Arc would add <b>20 tokens</b> to the next request'), html);
     });
 
     it('says so when Story Arc is off, and when it sends nothing', () => {
