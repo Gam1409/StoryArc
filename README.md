@@ -97,7 +97,7 @@ If an act or saga pulls every scene toward itself, set it to background.
 
 With **Track who knows what** on, Story Arc runs two lightweight background passes on the tracker profile:
 
-- **Per-reply watcher**: runs after replies only when something needs watching (an active arc, scene cast, or an out-of-character message). It tracks who is present in the scene, recognises fulfilled beats (verified by a verbatim quote from the reply), spots revealed secrets, checks narrator clue marks, and detects rewrite requests.
+- **Per-reply watcher**: runs after replies only when something needs watching (an active arc, scene cast, or an out-of-character message). It tracks who is present in the scene, recognises fulfilled beats, revealed secrets, planted clues and fired triggers (each verified by a verbatim quote from the reply), and detects rewrite requests.
 - **Settled-text memory batch**: runs every ~10 settled messages (waiting a few turns so swiped drafts are skipped). It extracts restricted facts (who knows what), character details and appearance, duplicate-character merges, and a one-time **voice anchor** for recurring characters (3+ scenes, skipped if an enabled lorebook entry already covers them) so their voice and manner stay consistent.
 
 Before each reply, Story Arc injects a compact block (capped at 800 tokens) listing the present and talked-about characters' voice anchors, details/looks, whom they have met, and only the restricted facts they actually know. An out-of-character correction ("that never happened") retracts a fact in the next batch, and deleting, swiping or editing a message rolls back what it taught.

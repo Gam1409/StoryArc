@@ -196,33 +196,61 @@ describe('applyWatchAnswer — quote verification, presence, clues, secrets', ()
         assert.equal(arc.readyToClose, true);
     });
 
-    it('records quote-verified revealed secrets and settles #87 planted clue claims', async () => {
+    it('records quote-verified revealed secrets, planted clues, and fired triggers (rejecting unquoted claims)', async () => {
         const arc = makeAct();
-        const prose = 'Marcus tapped his silver cufflink engraved with a crow. "I own the gallery through Meridian Holdings," he admitted.';
+        arc.triggers = [{ id: 't_flinch', condition: 'if asked about Meridian', action: 'Marcus knocks over his glass', secret: '', fired: false }];
+        const prose = 'Marcus tapped his silver cufflink engraved with a crow, knocked over his glass, and admitted, "I own the gallery through Meridian Holdings."';
         setupChat([{ is_user: false, name: 'Narrator', mes: prose, extra: { story_arc_message_id: 'm0' } }], [arc]);
         const ledger = chat_metadata.story_arc.knowledge;
         ledger.characters.push({ id: 'c_marcus', name: 'Marcus', aliases: [], scenesSeen: 1 });
-        await processSignalResults([{ arcId: 'act00001', beatId: 'cufflink', verb: 'PLANTED' }], [arc], 0);
 
+        const openClues = [{ ref: 'act00001:cufflink', arcId: arc.id, id: 'cufflink', clue: 'A silver cufflink' }];
+        const openTriggers = [{ ref: 'act00001:t_flinch', arcId: arc.id, id: 't_flinch', condition: 'if asked about Meridian', action: 'Marcus knocks over his glass' }];
+
+        // Unquoted claims are rejected
+        const rejected = await applyWatchAnswer({
+            ledger,
+            activeArcs: [arc],
+            answer: {
+                plantedClues: [{ id: 'act00001:cufflink', quote: 'invented words never written' }],
+                firedTriggers: [{ id: 'act00001:t_flinch', quote: 'also invented words' }],
+            },
+            messageIndex: 0,
+            messageId: 'm0',
+            coveredText: prose,
+            openClues,
+            openTriggers,
+            tasks: { plantedClues: true, firedTriggers: true },
+        });
+        assert.equal(rejected.ledgerChanged, false);
+        assert.equal(chat_metadata.story_arc.pendingMarks?.length || 0, 0);
+
+        // Quote-verified claims queue confirmed marks into pendingMarks
         const res = await applyWatchAnswer({
             ledger,
             activeArcs: [arc],
             answer: {
                 present: ['c_ellie', 'c_marcus'],
                 revealedSecrets: [{ id: 'act00001:gallery_owner', quote: 'I own the gallery through Meridian Holdings' }],
-                plantedClues: ['act00001:cufflink'],
+                plantedClues: [{ id: 'act00001:cufflink', quote: 'tapped his silver cufflink engraved with a crow' }],
+                firedTriggers: [{ id: 'act00001:t_flinch', quote: 'knocked over his glass' }],
             },
             messageIndex: 0,
             messageId: 'm0',
             coveredText: prose,
-            claimedClues: [{ ref: 'act00001:cufflink', arcId: arc.id, id: 'cufflink', at: 0, clue: 'A silver cufflink' }],
-            tasks: { present: true, revealedSecrets: true, plantedClues: true },
+            openClues,
+            openTriggers,
+            tasks: { present: true, revealedSecrets: true, plantedClues: true, firedTriggers: true },
         });
 
         assert.equal(res.ledgerChanged, true);
         assert.equal(ledger.facts.length, 1);
         assert.deepEqual(ledger.facts[0].secret, { arcId: arc.id, secretId: 'gallery_owner' });
+        assert.equal(chat_metadata.story_arc.pendingMarks.length, 2);
+        assert.equal(chat_metadata.story_arc.pendingMarks[0].id, 'cufflink');
         assert.equal(chat_metadata.story_arc.pendingMarks[0].confirmed, true);
+        assert.equal(chat_metadata.story_arc.pendingMarks[1].id, 't_flinch');
+        assert.equal(chat_metadata.story_arc.pendingMarks[1].confirmed, true);
     });
 });
 

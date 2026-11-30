@@ -50,36 +50,20 @@ describe('parseSignals — verbs', () => {
     });
 });
 
-describe('PLANT CHECK in the in-chat block', () => {
-    it('lists unplanted clues and unfired triggers of a normal episode', () => {
-        const text = buildSignalInjection([makeEpisode()]);
-        assert.ok(text.includes('PLANT CHECK:'));
-        assert.ok(text.includes('If the story has already planted this clue — "A grey van idles across the street." — output exactly: <!-- [ARC_SIGNAL:epi00001:grey_van:PLANTED] -->'));
-        assert.ok(text.includes('If the story has already shown this happen — "the van pulls away fast" — output exactly: <!-- [ARC_SIGNAL:epi00001:van_leaves:FIRED] -->'));
-    });
-
-    it('lists clues and triggers for a saga in normal focus too (background hides them)', () => {
-        const normal = buildSignalInjection([makeEpisode({ tier: 'saga', focus: 'normal', estimatedLength: 800 })]);
-        assert.ok(normal.includes('PLANT CHECK'));
-        assert.ok(normal.includes('[ARC_SIGNAL:epi00001:grey_van:PLANTED]'));
-        const bg = buildSignalInjection([makeEpisode({ tier: 'saga', focus: 'background', estimatedLength: 800 })]);
-        assert.equal(bg.includes('PLANT CHECK'), false);
-    });
-
-    it('lists the clues of a spotlit saga', () => {
-        const text = buildSignalInjection([makeEpisode({ tier: 'saga', focus: 'spotlight', estimatedLength: 800 })]);
-        assert.ok(text.includes('[ARC_SIGNAL:epi00001:grey_van:PLANTED]'));
-    });
-
-    it('lists nothing for a paused arc', () => {
-        assert.equal(buildSignalInjection([makeEpisode({ focus: 'paused' })]).includes('PLANT CHECK'), false);
-    });
-
-    it('drops planted clues and fired triggers', () => {
-        const arc = makeEpisode();
-        arc.foreshadowing[0].planted = true;
-        arc.triggers[0].fired = true;
-        assert.equal(buildSignalInjection([arc]).includes('PLANT CHECK'), false);
+describe('in-chat guard block never repeats clues or triggers at depth 0', () => {
+    it('omits PLANT CHECK across episodes, normal/spotlight/background sagas, and paused arcs', () => {
+        for (const arc of [
+            makeEpisode(),
+            makeEpisode({ tier: 'saga', focus: 'normal', estimatedLength: 800 }),
+            makeEpisode({ tier: 'saga', focus: 'background', estimatedLength: 800 }),
+            makeEpisode({ tier: 'saga', focus: 'spotlight', estimatedLength: 800 }),
+            makeEpisode({ focus: 'paused' }),
+        ]) {
+            const text = buildSignalInjection([arc]);
+            assert.equal(text.includes('PLANT CHECK'), false);
+            assert.equal(text.includes('ARC_SIGNAL'), false);
+            assert.ok(text.includes('CONTINUATION:'));
+        }
     });
 });
 

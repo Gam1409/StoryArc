@@ -58,8 +58,8 @@ Prompt Injection  (lib/injection/)
   │       Act/saga, background — title + leave-out instruction only (completely off-screen)
   │       Paused (any tier) — one line: premise + "pending, not being pursued right now"
   │     story_arc_signals (IN_CHAT, depth 0) — ARC PACING brake for the pacing clock,
-  │       continuation guard + confidentiality clause, and PLANT CHECK (:PLANTED / :FIRED)
-  │       with autoTrack on. Never contains BEAT CHECK (narrator never sees fulfillments).
+  │       continuation guard + confidentiality clause. Never contains BEAT CHECK or
+  │       PLANT CHECK (beats, clues and triggers are all recognised by the watcher).
   │     story_arc_knowledge (IN_CHAT, depth 1, system) — slimmed "who knows what" block
   │       (lib/knowledge/memory-batch.js), hard-capped at 800 tokens: Voice & look anchors
   │       for present characters, StoryImage-compatible details/appearance, intersected

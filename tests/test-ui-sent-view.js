@@ -87,7 +87,7 @@ describe('maskSpoilerLines — what the view hides until the plan is revealed', 
         assert.ok(spoilerLines.includes('The crew has voted to strike at the harbour gate.'), spoilerLines.join('\n'));
     });
 
-    it('shows no clue or trigger line of the signals while hidden', () => {
+    it('keeps the depth-0 signals block spoiler-free (no clue or trigger lines emitted at depth 0)', () => {
         extension_settings.story_arc = { enabled: true, knowledgeTracker: { enabled: false } };
         const arc = spoilerArc();
         const signals = buildSignalInjection([arc]);
@@ -98,7 +98,7 @@ describe('maskSpoilerLines — what the view hides until the plan is revealed', 
         for (const line of spoilerLinesOf(arc)) {
             assert.ok(!masked.includes(line), `shown while hidden: ${line}\n${masked}`);
         }
-        assert.ok(masked.includes('PLANT CHECK:'), masked);
+        assert.equal(masked.includes('PLANT CHECK:'), false, masked);
         assert.ok(masked.includes('CONTINUATION: Continue the story from the end of the most recent'), masked);
     });
 

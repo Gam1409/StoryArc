@@ -72,7 +72,7 @@ Return ONLY this JSON object:
   "foreshadowing": [
     {
       "id": "short_slug",
-      "clue": "Concrete plantable detail or behavior.",
+      "clue": "One sentence, <=25 words: concrete plantable detail or behavior.",
       "target": "secret:<id> or beat:<id>"
     }
   ],
@@ -93,7 +93,7 @@ Return ONLY this JSON object:
     {
       "id": "short_slug",
       "condition": "Natural-language IF condition.",
-      "action": "Visible reaction only — no secret disclosure, no payoff.",
+      "action": "One sentence, <=25 words: visible reaction only — no secret disclosure, no payoff.",
       "secret": "Secret id only if tied to that secret's reveal moment, else \"\""
     }
   ],

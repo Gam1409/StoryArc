@@ -512,47 +512,26 @@ describe('buildSignalInjection', () => {
         }
     });
 
-    it('still lists the active arc\'s clue next to a paused one', () => {
+    it('never emits PLANT CHECK or ARC_SIGNAL markers at depth 0 (clues and triggers are watcher-detected)', () => {
         const clue = { id: 'cold_draft', clue: 'A cold draft.', target: 'x', planted: false };
+        const trigger = { id: 'door_opens', condition: 'the door opens', action: 'the cold rushes in', secret: '', fired: false };
         const text = buildSignalInjection([
             makeArc({ id: 'paused00-x', title: 'P', focus: 'paused', foreshadowing: [clue] }),
-            makeArc({ foreshadowing: [clue] }),
+            makeArc({ foreshadowing: [clue], triggers: [trigger] }),
         ]);
-        assert.ok(text.includes('[ARC_SIGNAL:abcd1234:cold_draft:PLANTED]'));
-        assert.equal(text.includes('paused00'), false);
+        assert.equal(text.includes('ARC_SIGNAL'), false);
+        assert.equal(text.includes('PLANT CHECK'), false);
+        assert.equal(text.includes('BEAT CHECK'), false);
+        assert.equal(text.includes('single exception'), false);
+        assert.ok(text.includes('CONTINUATION: Continue the story'));
+        assert.ok(text.endsWith('describe only events that already happened on screen.\n'));
     });
 
     it('returns nothing when there are no arcs', () => {
         assert.equal(buildSignalInjection([]), '');
     });
 
-    it('omits the single-exception sentence when only beats exist and no clues or triggers are checked', () => {
-        const text = buildSignalInjection([makeArc()]);
-        assert.equal(text.includes('single exception'), false);
-        assert.equal(text.includes('BEAT CHECK'), false);
-        assert.equal(text.includes('PLANT CHECK'), false);
-    });
-
-    it('keeps the single-exception sentence when a clue is checked (linger turn)', () => {
-        const arc = makeArc({ foreshadowing: [{ id: 'cold_draft', clue: 'A cold draft.', target: 'x', planted: false }] });
-        arc.beats[0].status = 'completed';
-        const text = buildSignalInjection([arc]);
-        assert.ok(text.includes('already happened on screen.\n\nThe markers below are the single exception to that rule.\n\nPLANT CHECK:\n'));
-        assert.ok(text.includes('already planted this clue'));
-        assert.equal(text.includes('BEAT CHECK'), false);
-    });
-
-    it('states the single-exception sentence once before PLANT CHECK when a clue is checked', () => {
-        const text = buildSignalInjection([makeArc({ foreshadowing: [{ id: 'cold_draft', clue: 'A cold draft.', target: 'x', planted: false }] })]);
-        assert.equal(text.split('single exception').length - 1, 1);
-        assert.equal(text.includes('BEAT CHECK:'), false);
-        assert.ok(text.includes('PLANT CHECK:'));
-        assert.ok(text.includes('not written by the user.\n\nThe arc plan is invisible scaffolding.'));
-        assert.ok(text.includes('omit the marker.\n\nIf the story has already planted this clue'));
-        assert.ok(text.endsWith('cold_draft:PLANTED] -->\n'));
-    });
-
-    it('does not throw for an untiered arc without foreshadowing or triggers arrays, and lists no plant check', () => {
+    it('does not throw for an untiered arc without foreshadowing or triggers arrays', () => {
         const arc = makeArc();
         delete arc.foreshadowing;
         delete arc.triggers;
@@ -560,12 +539,6 @@ describe('buildSignalInjection', () => {
         assert.ok(text.includes('CONTINUATION:'));
         assert.equal(text.includes('BEAT CHECK'), false);
         assert.equal(text.includes('PLANT CHECK'), false);
-    });
-
-    it('lists the clues of an untiered (pre-tier) episode in the plant check', () => {
-        const arc = makeArc({ foreshadowing: [{ id: 'cold_draft', clue: 'A cold draft.', target: 'x', planted: false }] });
-        delete arc.tier;
-        assert.ok(buildSignalInjection([arc]).includes('<!-- [ARC_SIGNAL:abcd1234:cold_draft:PLANTED] -->'));
     });
 
     it('returns the pacing block, then the directive on its own lines, as one string', () => {
@@ -619,66 +592,28 @@ describe('buildSignalInjection: autoTrack × knowledge tracker', () => {
     }
 
     const combinations = [
-        { autoTrack: true, tracker: false, beatCheck: false, plantCheck: true },
-        { autoTrack: true, tracker: true, beatCheck: false, plantCheck: true },
-        { autoTrack: false, tracker: false, beatCheck: false, plantCheck: false },
-        { autoTrack: false, tracker: true, beatCheck: false, plantCheck: false },
+        { autoTrack: true, tracker: false },
+        { autoTrack: true, tracker: true },
+        { autoTrack: false, tracker: false },
+        { autoTrack: false, tracker: true },
     ];
 
-    for (const { autoTrack, tracker, beatCheck, plantCheck } of combinations) {
+    for (const { autoTrack, tracker } of combinations) {
         const label = `autoTrack ${autoTrack ? 'on' : 'off'}, tracker ${tracker ? 'on' : 'off'}`;
 
-        it(`${label}: sends the continuation guard and the confidentiality clause`, () => {
+        it(`${label}: sends only the continuation guard and confidentiality clause (no BEAT CHECK or PLANT CHECK)`, () => {
             const text = build({ autoTrack, tracker });
             assert.ok(text.includes('\nCONTINUATION: Continue the story from the end of the most recent\n'));
             assert.ok(text.includes('the last message was not written by the user.\n'));
             assert.ok(text.includes('\nThe arc plan is invisible scaffolding. Never quote or reference its\n'));
-            assert.ok(text.includes('describe only events that already happened on screen.\n'));
+            assert.ok(text.endsWith('describe only events that already happened on screen.\n'));
+            assert.equal(text.includes('BEAT CHECK:'), false);
+            assert.equal(text.includes('PLANT CHECK:'), false);
+            assert.equal(text.includes('ARC_SIGNAL'), false);
+            assert.equal(text.includes('single exception'), false);
+            assert.equal(text.includes('She has admitted the infection to him.'), false);
         });
-
-        it(`${label}: ${beatCheck ? 'lists' : 'omits'} the beat check`, () => {
-            const text = build({ autoTrack, tracker });
-            assert.equal(text.includes('BEAT CHECK:'), beatCheck);
-            assert.equal(text.includes('<!-- [ARC_SIGNAL:abcd1234:sensory_bleed:COMPLETE] -->'), beatCheck);
-        });
-
-        it(`${label}: ${plantCheck ? 'lists' : 'omits'} the plant check`, () => {
-            const text = build({ autoTrack, tracker });
-            assert.equal(text.includes('PLANT CHECK:'), plantCheck);
-            assert.equal(text.includes('<!-- [ARC_SIGNAL:abcd1234:cold_draft:PLANTED] -->'), plantCheck);
-        });
-
-        it(`${label}: states the single-exception line only when marker lines follow`, () => {
-            const text = build({ autoTrack, tracker });
-            const hasMarkers = beatCheck || plantCheck;
-            assert.equal(text.includes('The markers below are the single exception to that rule.'), hasMarkers);
-            if (!hasMarkers) {
-                assert.ok(text.endsWith('describe only events that already happened on screen.\n'));
-            }
-        });
-
-        if (tracker) {
-            it(`${label}: carries no fulfillment text`, () => {
-                const text = build({ autoTrack, tracker });
-                assert.equal(text.includes('She has admitted the infection to him.'), false);
-                assert.equal(text.includes('He has forced the subject into the open.'), false);
-            });
-        }
     }
-
-    it('autoTrack on, tracker on: the single-exception line leads straight into the plant check', () => {
-        const text = build({ autoTrack: true, tracker: true });
-        assert.ok(text.includes('already happened on screen.\n\nThe markers below are the single exception to that rule.\n\nPLANT CHECK:\n'));
-    });
-
-    it('autoTrack on, tracker on, no clue or trigger: no marker line and no single-exception line', () => {
-        const text = withRecognition({ autoTrack: true, tracker: true }, () =>
-            withChatLength(6, () => buildSignalInjection([makeArc()])));
-        assert.equal(text.includes('ARC_SIGNAL'), false);
-        assert.equal(text.includes('single exception'), false);
-        assert.equal(text.includes('She has admitted the infection to him.'), false);
-        assert.ok(text.endsWith('describe only events that already happened on screen.\n'));
-    });
 
     it('autoTrack on, tracker on: byte-identical as messages accumulate within a phase', () => {
         const arc = makeArc({ foreshadowing: [clue] });
@@ -687,7 +622,7 @@ describe('buildSignalInjection: autoTrack × knowledge tracker', () => {
             withChatLength(2, () => buildSignalInjection([arc])),
             withChatLength(7, () => buildSignalInjection([arc])),
         ]);
-        assert.ok(atTwo.includes('PLANT CHECK:'));
+        assert.ok(atTwo.includes('CONTINUATION:'));
         assert.equal(atSeven, atTwo);
     });
 });
@@ -776,22 +711,20 @@ describe('triggers tied to a secret', () => {
         return withChatLength(20, () => fn(arc));
     }
 
-    it('hides the trigger while its secret is hidden, in the plan and in the plant check', () => {
+    it('hides the trigger while its secret is hidden in the plan (and never duplicates triggers at depth 0)', () => {
         const plan = withChatLength(0, () => buildInjection([setupArc()]));
         const signal = withChatLength(0, () => buildSignalInjection([setupArc()]));
 
         assert.equal(plan.includes('her composure cracks'), false);
         assert.ok(plan.includes('- IF the door opens → the cold rushes in'));
         assert.equal(signal.includes('pressed_alone'), false);
-        assert.ok(signal.includes(':door_opens:FIRED]'));
+        assert.equal(signal.includes('door_opens'), false);
     });
 
     it('shows the trigger once its secret\'s phase is reached', () => {
         const plan = inEscalation(setupArc(), arc => buildInjection([arc]));
-        const signal = inEscalation(setupArc(), arc => buildSignalInjection([arc]));
 
         assert.ok(plan.includes('- IF she is pressed alone → her composure cracks'));
-        assert.ok(signal.includes(':pressed_alone:FIRED]'));
     });
 
     it('shows the trigger once its secret is disclosed, whatever the phase', () => {

@@ -104,7 +104,7 @@ describe('describePrompts', () => {
             name: 'watch-reply.txt',
             displayName: 'Reply watcher',
             group: 'tracker',
-            runs: 'After each reply: presence, beat fulfillment, secret reveals, clue checks',
+            runs: 'After each reply: presence, beat fulfillment, secret reveals, clues & triggers',
             profile: 'tracker profile',
             state: 'built-in',
             text: 'Watch {{MESSAGES}} for {{CHARACTERS}}; tasks {{TASKS_CONTEXT}}; again {{MESSAGES}}',
