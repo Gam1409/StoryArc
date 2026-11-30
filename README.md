@@ -29,7 +29,7 @@ Open the **Extensions** drawer and expand **Story Arc**.
 1. **Enable Story Arc.**
 2. **Generation profile**: the Connection Manager profile that plans arcs. "Current API" uses the chat's own. Planning needs a capable model and a long response length.
 3. **Create arc preset** (recommended): creates a `Story Arc Generation` preset and connection profile tuned for planning. Select it as the generation profile afterwards.
-4. **Track who knows what** (optional): switches on the [knowledge tracker](#the-knowledge-tracker). Its options below it set how often it runs, what it records and which profile it uses; a cheaper model than planning works.
+4. **Track who knows what** (optional): switches on the [knowledge tracker](#the-knowledge-tracker). Its options below it choose what it records (character details, appearance) and which connection profile it uses; a fast, cheaper model than planning works well.
 
 The arc preset holds two entries you toggle in SillyTavern's prompt manager. Save the preset after changing them.
 
@@ -46,7 +46,7 @@ Click the **wand menu** next to the chat input and choose **Story Arc**. The pop
 
 **Plan a new arc** opens the wizard.
 
-1. **Direction.** Pick the arc's **tier** (see below) and a short **genre**, add **themes** if you like, and say what the arc should explore. The arc stays on that one thread of the story; everything else going on can be its setting but never its steps. Leave **Keep this arc to itself** on, or switch it off to let the planner secretly tie the arc's people to another thread. Press **Generate**.
+1. **Direction.** Pick the arc's **tier** (see below) and a short **genre**, add **themes** if you like, and say what the arc should explore. The arc stays on that one thread of the story; everything else going on can be its setting but never its steps. Press **Generate**.
 2. **Questions**, only when your direction leaves something important open: a few short questions about what you want, never about the plan. Click a suggestion, write your own or leave one blank, then press **Plan the arc**.
 3. **Review.** Story Arc shows the arc's title, tone and "What's it about?". The rest stays hidden behind **Reveal plan**, so you can **Activate** it without spoiling it.
 
@@ -57,14 +57,14 @@ Click the **wand menu** next to the chat input and choose **Story Arc**. The pop
 - set an arc's **focus** (see below);
 - act on a **warning**, for example **Re-plan** or **Ignore** when an arc has stalled;
 - mark a beat done or skipped by hand when the model missed it;
-- **Re-plan**, **Complete** or **Abandon** an arc from its **⋯** menu;
+- **Re-plan**, **Complete** or **Abandon** an arc from its **⋯** menu (acts and sagas do not close automatically when their last milestone completes — they stay active with any undisclosed secrets guarded until you choose **Re-plan** or **Close arc**);
 - **Reveal plan** to read and edit its beats, secrets, clues and triggers.
 
 Every change can be undone while the Arc Manager is open. Completed and abandoned arcs sit under **Past arcs**, where **Reactivate** brings one back.
 
 ### Re-planning
 
-When the story has left an arc's plan behind, **Re-plan** writes a new road from where the story is now. What already happened stays; the open beats and the secrets still hidden are planned again.
+When the story has left an arc's plan behind, **Re-plan** writes a new road from where the story is now, automatically reading your recent out-of-character notes. What already happened stays; the open beats and the secrets still hidden are planned again.
 
 ## Tiers and focus
 
@@ -86,8 +86,8 @@ The **focus** sets how much attention an arc gets right now:
 |---|---|
 | **Paused** | That the arc exists but is on hold. Its clock stops. |
 | **Background** | Acts and sagas only: keep the thread off-screen unless your character goes to it. |
-| **Normal** | The default. The arc's premise, its world facts (what is true, who holds what power) and its current pressure. |
-| **Spotlight** | The arc comes to the front, with its secrets, triggers and clues. One arc at a time. |
+| **Normal** | The default. The arc's premise, its world facts (what is true, who holds what power), its current pressure, and its phase-gated secrets, triggers and clues. |
+| **Spotlight** | Push this arc to the front: ordered first and framed to bring its current pressure to a head. One arc at a time. |
 
 If an act or saga pulls every scene toward itself, set it to background.
 
@@ -95,11 +95,16 @@ If an act or saga pulls every scene toward itself, set it to background.
 
 ## The knowledge tracker
 
-With **Track who knows what** on, Story Arc reads each new reply and records which character learned which fact. The model then gets, for the characters in the scene, only what they actually know. An out-of-character correction ("that never happened") takes a fact back, and deleting, swiping or editing a message takes back what it taught.
+With **Track who knows what** on, Story Arc runs two lightweight background passes on the tracker profile:
+
+- **Per-reply watcher**: runs after replies only when something needs watching (an active arc, scene cast, or an out-of-character message). It tracks who is present in the scene, recognises fulfilled beats (verified by a verbatim quote from the reply), spots revealed secrets, checks narrator clue marks, and detects rewrite requests.
+- **Settled-text memory batch**: runs every ~10 settled messages (waiting a few turns so swiped drafts are skipped). It extracts restricted facts (who knows what), character details and appearance, duplicate-character merges, and a one-time **voice anchor** for recurring characters (3+ scenes, skipped if an enabled lorebook entry already covers them) so their voice and manner stay consistent.
+
+Before each reply, Story Arc injects a compact block (capped at 800 tokens) listing the present and talked-about characters' voice anchors, details/looks, whom they have met, and only the restricted facts they actually know. An out-of-character correction ("that never happened") retracts a fact in the next batch, and deleting, swiping or editing a message rolls back what it taught.
 
 **A reply you rejected can leave the story.** When you ask out of character for a rewrite and the narrator writes the new version, a notice offers to **Take out** the rejected reply, so the narrator and the tracker forget it. **Reject from here…** in a message's menu does the same by hand.
 
-With **Character details** on, it also records what the story states about each character:
+With **Character details** on, the memory batch also records what the story states about each character:
 
 | Detail | Example |
 |---|---|
@@ -111,11 +116,11 @@ With **Character details** on, it also records what the story states about each 
 
 With **Appearance** on as well, it records how each character looks, which [Story Image](https://github.com/coragon77/StoryImage) uses to draw them the way the story describes them.
 
-**Knowledge** opens the Knowledge popup, where you fix what the tracker got wrong. **What changed** lists the latest updates, each with its fix. **Cast & facts** lets you find, edit, merge or delete characters and facts, and **Find details** fills in what the tracker missed. **Map** shows the cast around the current scene. Every edit can be undone while the popup is open.
+**Knowledge** opens the **Cast & Facts** popup, where you can search and edit characters, lock hand-set details/appearance or voice anchors, merge duplicates, edit or add restricted facts, and trigger a manual **Update memory** batch pass.
 
 ## Good to know
 
-- **Beats never complete?** Your model isn't reporting them. Mark them done by hand in the Arc Manager, or turn on the knowledge tracker, which recognises them itself.
+- **Beats never complete?** Automatic beat recognition runs through the background reply watcher (the narrator itself never sees beat fulfillments). Make sure **Auto-track** is enabled and your tracker or generation profile responds with valid JSON, or mark beats done/skipped by hand in the Arc Manager.
 - **A reply went somewhere odd?** **What the narrator gets** shows everything Story Arc added to the request, with spoilers hidden until you reveal the plan.
 - **Your model ignores Story Arc's instructions?** **Prompts**, next to **Create arc preset**, lets you change the wording Story Arc sends when it plans and tracks, in every chat. **Reset to built-in** brings its own wording back.
 - **Summaries of earlier arcs**: give a lorebook entry a title starting with `[ARC ` (for example `[ARC 3] The Harbour Heist`) and the planner treats it as one.
