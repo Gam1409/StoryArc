@@ -2,15 +2,11 @@ import { describe, it, before, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { extension_settings, chat_metadata, chat, extensionPromptCalls } from '../tests/mocks/st-mocks.js';
 import { completeBeats } from '../lib/planning/beat-completion.js';
+import { WHO_KNOWS_WHAT_HEADER } from '../lib/knowledge/memory-batch.js';
 
 /** ST's extension_prompt_types.IN_CHAT and extension_prompt_roles.SYSTEM */
 const IN_CHAT = 1;
 const SYSTEM_ROLE = 0;
-
-const WHO_KNOWS_WHAT_HEADER = '[CAST & WHO KNOWS WHAT — characters here and characters being talked about. '
-    + 'Keep each character\'s voice, manner, and appearance consistent. '
-    + 'Each restricted fact names everyone who knows it; a character knows ONLY the facts naming them, '
-    + 'what everyone knows, and what happened on screen in front of them — never off-screen rumors, logs, or telepathy.]';
 
 let injectStoryArcPrompts;
 let onMessageDeleted;
@@ -79,10 +75,8 @@ describe('onMessageDeleted — the prompts are set again after a regenerate dele
             WHO_KNOWS_WHAT_HEADER,
             '',
             'NOOR (present)',
-            'Has met: Dougal',
             '',
             'DOUGAL (present)',
-            'Has met: Noor',
             '',
             'WHAT THE CHARACTERS HERE KNOW',
             '- Ellie wears a mask — known only to Dougal',

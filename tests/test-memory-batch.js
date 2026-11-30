@@ -6,7 +6,7 @@ import {
     applyMemoryBatchAnswer, BATCH_INTERVAL, buildKnowledgeBlock, isCoveredByLorebook,
     listVoiceAnchorCandidates, maybeRunMemoryBatch, SETTLE_LAG,
 } from '../lib/knowledge/memory-batch.js';
-import { migrateKnowledgeLedger } from '../lib/knowledge/ledger-ops.js';
+import { migrateKnowledgeLedger, withoutTaggedElements } from '../lib/knowledge/ledger-ops.js';
 import { clearTemplateCache } from '../lib/planning/generator.js';
 import { estimateTokens } from '../lib/context/chat-history.js';
 
@@ -126,20 +126,29 @@ describe('buildKnowledgeBlock — slim depth-1 formatting', () => {
             ] },
         ];
 
+        // Make Dougal a stranger to Noor (only Ellie has met Dougal) so Has met: carries a real asymmetry.
+        ledger.meetings = [
+            { at: 5, present: ['c_ellie', 'c_noor'] },
+            { at: 6, present: ['c_ellie', 'c_dougal'] },
+        ];
         const chatMessages = Array.from({ length: 21 }, (_, idx) => ({
             is_user: idx % 2 === 0,
-            mes: idx === 20 ? 'Have you heard from Dougal today?' : `Turn ${idx}`,
+            mes: idx === 20 ? 'Have you heard from Dougal today? <bst><lc>Vera lives here</lc></bst>' : `Turn ${idx}`,
         }));
 
         const block = buildKnowledgeBlock(ledger, chatMessages, true, true);
+        assert.ok(block.includes('ELLIE (present)'), 'canonical name only — aliases omitted from depth-1 heading');
+        assert.equal(block.includes('ELLIE (Dice)'), false, 'secret alias not broadcast on depth-1 heading');
         assert.ok(block.includes('NOOR (present)'));
         assert.ok(block.includes('Voice & look: Warm dry humour; dark curls.'));
         assert.ok(block.includes('Appearance: hair: dark curls'));
         assert.ok(block.includes('DOUGAL (talked about)'));
-        // Has met is intersected strictly with covered characters (Ellie, Noor, Dougal — never Extra0..Extra24 or Vera!)
-        assert.ok(block.includes('Has met: Noor, Dougal'));
+        // Asymmetric Has met: Noor has met Ellie (not Dougal), so Noor prints Has met: Ellie;
+        // Ellie has met both Noor and Dougal (all covered), so Ellie omits redundant Has met:
+        assert.ok(block.includes('NOOR (present)\nVoice & look: Warm dry humour; dark curls.\nDetails: role: archivist\nAppearance: hair: dark curls\nHas met: Ellie'));
+        assert.equal(block.includes('Has met: Noor, Dougal'), false);
         assert.equal(block.includes('Extra0'), false);
-        assert.equal(block.includes('Vera'), false);
+        assert.equal(block.includes('Vera'), false, 'custom <bst> status block stripped before talked-about detection');
         // Facts filtering
         assert.equal(block.includes('rolled a 5'), false, 'recent shared recap skipped');
         assert.equal(block.includes('mayor resigned'), false, 'public fact skipped');
@@ -147,8 +156,45 @@ describe('buildKnowledgeBlock — slim depth-1 formatting', () => {
         assert.ok(block.includes('- Ellie is Dice — known only to Ellie and Noor'), 'older secret kept');
     });
 
+    it('collapses off-scene facts into one boundary line when every other covered character holds zero restricted facts', () => {
+        const ledger = {
+            characters: [
+                { id: 'c_ellie', name: 'Ellie Masters', aliases: ['@yorkville_hop', 'Dice'], scenesSeen: 10 },
+                { id: 'c_holden', name: 'Holden', aliases: [], scenesSeen: 3 },
+                { id: 'c_hayden', name: 'Hayden', aliases: [], scenesSeen: 3 },
+            ],
+            facts: [
+                { id: 'f1', text: 'Ellie is @yorkville_hop', public: false, holders: [{ characterId: 'c_ellie', how: 'witnessed', toldBy: null, at: 5 }] },
+                { id: 'f2', text: 'Broderick drives a town car', public: false, holders: [{ characterId: 'c_ellie', how: 'witnessed', toldBy: null, at: 15 }] },
+            ],
+            scene: { at: 20, present: ['c_ellie', 'c_holden', 'c_hayden'] },
+            sceneHistory: [],
+            meetings: [{ at: 20, present: ['c_ellie', 'c_holden', 'c_hayden'] }],
+        };
+
+        const block = buildKnowledgeBlock(ledger, [], false, false);
+        assert.equal(block.includes('@yorkville_hop'), false, 'aliases and solo facts stay out of depth 1');
+        assert.equal(block.includes('Broderick'), false);
+        assert.equal(block.includes('Has met:'), false, 'all-met present characters emit no redundant Has met line');
+        assert.ok(block.includes("- Holden and Hayden know none of Ellie Masters's restricted facts."));
+    });
+
+    it('withoutTaggedElements strips <bst> status blocks while keeping prose inside HTML tags', () => {
+        const raw = '<i>"Nice jump,"</i> he said.\n<bst><lc>East 82nd Street, Yorkville</lc><np>Vera</np></bst>';
+        const clean = withoutTaggedElements(raw);
+        assert.ok(clean.includes('"Nice jump," he said.'));
+        assert.equal(clean.includes('Yorkville'), false);
+        assert.equal(clean.includes('Vera'), false);
+    });
+
     it('enforces the token cap on restricted facts', () => {
         const ledger = baseLedger();
+        ledger.facts.push({
+            id: 'f_noor',
+            text: 'Noor knows the side door code.',
+            public: false,
+            holders: [{ characterId: 'c_noor', how: 'witnessed', toldBy: null, at: 1 }],
+        });
         for (let i = 0; i < 60; i++) {
             ledger.facts.push({
                 id: `f_${i}`,
