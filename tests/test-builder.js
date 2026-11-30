@@ -134,6 +134,19 @@ describe('buildInjection — episode section content', () => {
         arc.beats[1].status = 'active';
         const escalation = withChatLength(20, () => buildInjection([arc]));
         assert.ok(escalation.includes('- You are in ESCALATION phase. Stakes rise sharply. Confrontations can begin. Secrets start surfacing.\n'));
+        assert.ok(escalation.includes('- If tempted to resolve something — add a complication instead.'));
+
+        // Climax phase (#111): never tell the narrator to keep adding complications when resolving.
+        const climaxArc = makeFullArc();
+        climaxArc.beats = [
+            { id: 'b1', status: 'completed', pressure: 'p1', intention: 'i1' },
+            { id: 'b2', status: 'completed', pressure: 'p2', intention: 'i2' },
+            { id: 'b3', status: 'completed', pressure: 'p3', intention: 'i3' },
+            { id: 'b4', status: 'active', pressure: 'p4', intention: 'i4' },
+        ];
+        const climax = withChatLength(32, () => buildInjection([climaxArc]));
+        assert.ok(climax.includes('- You are in CLIMAX phase.'));
+        assert.equal(climax.includes('add a complication instead'), false);
     });
 
     it('follows the pacing rules with only open secrets, unfired triggers and unplanted clues, in that order', () => {

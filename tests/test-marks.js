@@ -325,4 +325,12 @@ describe('togglePlanItem', () => {
         assert.deepEqual(togglePlanItem(items, 'a', 'planted'), [{ id: 'a', planted: true }, { id: 'b', planted: true }]);
         assert.equal(items[0].planted, false);
     });
+
+    it('marks a hand-revealed secret with disclosedBy: user and clears it when re-opened (#110)', () => {
+        const secrets = [{ id: 's1', disclosed: false }];
+        const disclosed = togglePlanItem(secrets, 's1', 'disclosed');
+        assert.deepEqual(disclosed, [{ id: 's1', disclosed: true, disclosedBy: 'user' }]);
+        const reopened = togglePlanItem(disclosed, 's1', 'disclosed');
+        assert.deepEqual(reopened, [{ id: 's1', disclosed: false }]);
+    });
 });

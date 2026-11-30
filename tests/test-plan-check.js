@@ -288,6 +288,19 @@ describe('applyPlanCheck', () => {
         assert.equal(checked.secrets[0].disclosed, false);
     });
 
+    it('preserves a secret marked disclosed by hand even when the plan check omits it (#110)', () => {
+        const arc = makeReplannedAct();
+        const earlierHandMarked = [
+            { id: 'brother_leash', content: 'Her brother\'s clinic place is the leash.', revealPhase: 'escalation', disclosed: true, disclosedBy: 'user', holders: ['Julian'] },
+        ];
+        arc.secrets[0] = { ...earlierHandMarked[0] };
+
+        const checked = applyPlanCheck(arc, { revealed: [] }, earlierHandMarked);
+
+        assert.equal(checked.secrets[0].disclosed, true);
+        assert.equal(checked.secrets[0].disclosedBy, 'user');
+    });
+
     it('leaves a skipped milestone alone like a completed one', () => {
         const arc = makeReplannedAct();
         arc.beats.push({ id: 'gala_night', pressure: 'The gala looms.', intention: 'Ellie has attended the gala.', status: 'skipped' });

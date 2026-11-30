@@ -245,12 +245,12 @@ describe('mergeReplan', () => {
         assert.equal(merged.triggers.find(trigger => trigger.id === 'brother_coughs').secret, 'secret_1_2');
     });
 
-    it('points a new trigger\'s secret link at the secret\'s merged id', () => {
+    it('points a new trigger\'s secret link at the secret\'s merged id and drops orphan triggers for dropped secrets (#112)', () => {
         // generatedPlan's secret_1 restates the disclosed secret_1 and is
         // dropped, so its link follows to the stored one; its secret_2 ("The
         // brother is dying.") has an id validation invented and is suffixed
-        // past the stored secret_2, which the plan left out. The link to
-        // secret_2 is the plan's own word and stays as written.
+        // past the stored secret_2, which the plan dropped. An unfired trigger
+        // pointing at the dropped secret_2 is dropped so it never runs ungated.
         const generated = generatedPlan({
             triggers: [
                 { id: 'brother_coughs', condition: 'if she visits', action: 'he hides the cough', secret: 'secret_2' },
@@ -266,12 +266,11 @@ describe('mergeReplan', () => {
         ]);
         assert.deepEqual(merged.triggers.map(trigger => [trigger.id, trigger.secret]), [
             ['trigger_1', undefined],
-            ['brother_coughs', 'secret_2'],
             ['creditor_named', 'secret_1'],
         ]);
     });
 
-    it('never lets an id validation invented replace an unrevealed secret', () => {
+    it('never lets an id validation invented replace an unrevealed secret, and drops orphan triggers (#112)', () => {
         // The planner gave no ids: validation numbers them secret_1, secret_2,
         // the ids the stored arc's unrevealed secrets have.
         const existing = {
@@ -294,8 +293,26 @@ describe('mergeReplan', () => {
             ['secret_1_2', 'The brother is dying.'],
             ['secret_2_2', 'The creditor fled the capital.'],
         ]);
-        // An invented id's rename moves no link.
-        assert.equal(merged.triggers[1].secret, 'secret_1');
+        // secret_1 was dropped (and the invented secret_1_2 does not adopt its link),
+        // so the orphan unfired trigger is dropped rather than running ungated.
+        assert.deepEqual(merged.triggers.map(trigger => trigger.id), ['trigger_1']);
+    });
+
+    it('rewrites generated clue targets after secret id collisions and deduplicates already-planted clues (#112)', () => {
+        const generated = generatedPlan({
+            secrets: [{ id: 'secret_1', content: 'The brother is dying.' }],
+            foreshadowing: [
+                { id: 'dup_seal', clue: 'A letter with a broken seal', target: 'secret:secret_1' },
+                { id: 'new_cough', clue: 'Blood on his handkerchief', target: 'secret:secret_1 (his illness)' },
+            ],
+        });
+
+        const merged = mergeReplan(storedEpisode(), generated);
+
+        assert.deepEqual(merged.secrets.map(s => s.id), ['secret_1', 'secret_1_2']);
+        assert.equal(merged.foreshadowing.filter(f => f.clue === 'A letter with a broken seal').length, 1, 'planted clue is not duplicated');
+        const cough = merged.foreshadowing.find(f => f.id === 'new_cough');
+        assert.equal(cough.target, 'secret:secret_1_2 (his illness)', 'clue target follows suffixed secret id');
     });
 
     it('keeps a link to a named secret on it when an invented id is the same string', () => {
