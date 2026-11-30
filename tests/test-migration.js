@@ -198,7 +198,7 @@ describe('ensureChatState — the knowledge ledger', () => {
         assert.equal(globalThis.saveMetadataCalls, 0);
     });
 
-    it('keeps an existing ledger\'s characters, facts, and scene intact while normalizing missing arrays', () => {
+    it('keeps an existing ledger\'s characters, facts, and scene intact without mutating while tracker is off', () => {
         const storedLedger = {
             characters: [{ id: 'c1', name: 'Noor', aliases: ['Al-Jamil'] }],
             facts: [{
@@ -213,7 +213,7 @@ describe('ensureChatState — the knowledge ledger', () => {
         chat_metadata.story_arc = { version: 1, arcs: [], knowledge: storedLedger };
         ensureChatState();
         assert.equal(chat_metadata.story_arc.knowledge, storedLedger);
-        assert.deepEqual(chat_metadata.story_arc.knowledge.characters, [{ id: 'c1', name: 'Noor', aliases: ['Al-Jamil'], scenesSeen: 1 }]);
+        assert.deepEqual(chat_metadata.story_arc.knowledge.characters, [{ id: 'c1', name: 'Noor', aliases: ['Al-Jamil'] }]);
         assert.deepEqual(chat_metadata.story_arc.knowledge.facts, storedLedger.facts);
         assert.deepEqual(chat_metadata.story_arc.knowledge.scene, { at: 2078, present: ['c1'] });
         assert.equal(chat_metadata.story_arc.knowledge.lastUpdatedAt, 2078);

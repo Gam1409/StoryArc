@@ -84,4 +84,22 @@ describe('Cast & Facts popup — pure operations', () => {
         assert.ok(factsHtml.includes('Ellie is Dice'));
         assert.ok(factsHtml.includes('Known only to: Ellie'));
     });
+
+    it('preserves structured { kind, of } relation details when editing an unrelated field', () => {
+        const ledger = makeLedger();
+        ledger.characters[0].details = {
+            relation: [{ value: { kind: 'sister', of: 'c2' }, at: 5 }],
+            hair: [{ value: 'brown', at: 5 }],
+        };
+        const res = saveCharacterEdits(ledger, 'c1', {
+            name: 'Ellie',
+            aliases: ['Dice'],
+            voiceAnchor: 'Sharp, quick.',
+            details: { relation: "Noor's sister", hair: 'black bob' },
+        });
+        assert.equal(res.error, undefined);
+        assert.deepEqual(ledger.characters[0].details.relation, [{ value: { kind: 'sister', of: 'c2' }, at: 5 }]);
+        assert.equal(ledger.characters[0].details.hair.at(-1).value, 'black bob');
+        assert.equal(ledger.characters[0].details.hair.at(-1).by, 'user');
+    });
 });

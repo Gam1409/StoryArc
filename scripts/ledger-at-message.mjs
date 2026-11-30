@@ -1,7 +1,7 @@
 /**
  * The knowledge ledger of a chat file as it stood after one message, for the
- * scripts that rebuild what the tracker or the narrator got at a message
- * (rebuild-knowledge-block.mjs, replay-extraction.mjs).
+ * script that rebuilds what the narrator got at a message
+ * (rebuild-knowledge-block.mjs).
  *
  * Holder entries, character details, scenes and meetings from later
  * messages are left out, and a fact left with no holder goes, unless it is

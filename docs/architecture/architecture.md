@@ -1,9 +1,9 @@
 # Architecture
 
 - **Coverage:** `index.js`, `lib/`, `prompts/`
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-11-30
 
-System design for Story Arc. For quick reference, see [CLAUDE.md](../../CLAUDE.md). For file index, see [code-index.md](./code-index.md).
+System design for Story Arc (updated for the 2026-11-30 lean rewrite; see `docs/plans/2026-11-30-rewrite-design.md`). For quick reference, see [AGENTS.md](../../AGENTS.md). For file index, see [code-index.md](./code-index.md).
 
 ## High-Level Data Flow
 
@@ -15,7 +15,7 @@ Context Harvesting  (lib/context/)
   ├── Lorebook: classify World Info entries into constants / arc-summaries / recent
   ├── Character: pull character card fields + user persona
   ├── Chat history: extract recent messages within token budget
-  └── Existing arcs: read active/completed arcs from chat_metadata
+  └── Existing arcs + Cast: read active/completed arcs and ledger cast from chat_metadata
        |
        v
 Arc Generation  (lib/planning/)
@@ -25,118 +25,73 @@ Arc Generation  (lib/planning/)
   │     → LLM produces a prose story-state summary (a re-planned arc is marked
   │       [BEING RE-PLANNED] so its unfulfilled beats are not reported as open threads)
   ├── Questions (wizard only, prepareArc): ask-questions.txt asks 0–5 questions about
-  │     the author's intent that the direction leaves open; the answers are given on
-  │     the wizard's Questions step and bind Phase 2 like the direction
-  │     ({{AUTHOR_ANSWERS_BLOCK}}); none, a failed call or garbage → straight on
+  │     the author's intent that the direction leaves open (including PC agency); answers
+  │     bind Phase 2 like the direction ({{AUTHOR_ANSWERS_BLOCK}})
   ├── Phase 2 — Arc Outline: send analysis + user direction through generate-arc.txt,
-  │     with {{TIER_BLOCK}} (beat kind, count, length band) and, on re-plan,
-  │     {{ARC_SO_FAR}} (premise, secrets, fulfilled beats as "already happened")
+  │     with {{TIER_BLOCK}}, {{CAST_BLOCK}}, and on re-plan {{ARC_SO_FAR}} (premise,
+  │     secrets, fulfilled beats, plus deterministically extracted player OOC lines)
   │     → LLM returns a JSON arc plan
   ├── Each LLM call: ConnectionManagerRequestService (when a generation profile is
-  │     configured; the tracker's calls take the tracker profile when one is set)
-  │     or direct streaming POST to /api/backends/chat-completions/generate,
-  │     auto-retried (max 2, linear backoff) on transient errors
-  ├── Parse + validate JSON (strip fences, extract object, schema-check; the tier
-  │     shapes the beats: scene beats ordered with one active, milestones in the planner's
-  │     order and all active, the first open one current (ADR-0010);
-  │     estimatedLength clamped to the tier's band)
-  ├── Retry once with stricter JSON instruction if parse fails
+  │     configured; tracker calls use the tracker profile when set) or direct streaming
+  │     POST to /api/backends/chat-completions/generate, auto-retried on transient errors
+  ├── Parse + validate JSON (strip fences, extract object, schema-check; tier shapes beats)
   ├── Re-plan only: mergeReplan(existing, generated) keeps the situation, replaces the road
-  ├── Phase 3 — Plan check: check-plan.txt finds give-aways, unrecognisable fulfillments,
-  │     off-register items and parts of another plot thread ({{THREAD_BLOCK}}, ADR-0011);
-  │     applyPlanCheck rewrites, renames and removes foreign parts under guards in code;
-  │     a failed or unreadable check keeps the plan as generated
+  ├── Phase 3 — Plan check: check-plan.txt runs 4 focused jobs — (1) revealed secrets on
+  │     re-plan, (2) give-away rewrites on pressures & trigger actions, (3) one-moment /
+  │     process-milestone fulfillment rewrites, and (4) trigger gates; a failed check keeps
+  │     the plan as generated
   └── Normalize schema, assign defaults, save to chat_metadata.story_arc.arcs
-      (re-plan: updateArc on the existing id instead)
        |
        v
 Prompt Injection  (lib/injection/)
   ├── On GENERATION_STARTED: read active arcs from storage
   ├── Calculate current phase for each arc (beat ratio × message ratio, take minimum)
-  ├── Build TWO arc injections:
+  ├── Build THREE injections (narrator-prompts.js):
   │     story_arc_plan (IN_PROMPT) — token-budgeted plan text, one section per arc
-  │       chosen by (tier, focus) — see "Tiers and Focus" below and lib/injection/builder.js:
-  │       Episode, normal/spotlight — premise, world facts, the ACTIVE beat's pressure only,
-  │                          pacing rules, secrets, foreshadowing, triggers
-  │       Act/saga, normal — premise + up to three world facts + the current milestone's
-  │                          pressure (the first open one, ADR-0010) under STANDING PRESSURE
-  │       Act/saga, spotlight — same section, that pressure under BRING TO A HEAD + one
-  │                          trailer sentence, then gated secrets, triggers, foreshadowing;
-  │                          ordered first
+  │       chosen by (tier, focus) — lib/injection/builder.js:
+  │       Episode, normal/spotlight — premise, world facts, ACTIVE beat pressure only,
+  │                          pacing rules, gated secrets, triggers, foreshadowing
+  │       Act/saga, normal — premise, world facts, current milestone pressure under
+  │                          STANDING PRESSURE, plus gated secrets, triggers, foreshadowing
+  │       Act/saga, spotlight — same section ordered first, pressure under BRING TO A HEAD
+  │                          + trailer sentence ("push this arc")
+  │       Act/saga, background — title + leave-out instruction only (completely off-screen)
   │       Paused (any tier) — one line: premise + "pending, not being pursued right now"
-  │     story_arc_signals (IN_CHAT, depth 0) — ARC PACING brake for the pacing clock;
-  │       continuation guard + confidentiality clause always (whatever autoTrack says);
-  │       with autoTrack on the PLANT CHECK, and only while the knowledge tracker is
-  │       off the BEAT CHECK listing every active beat of every non-paused arc
-  │       (ADR-0008). Placed as the last message before generation (models ignore
-  │       it anywhere else)
-  ├── Both are set to '' when no arcs are active or the extension is disabled
-  ├── Third injection, independent of the arcs — story_arc_knowledge (IN_CHAT, depth 1,
-  │     system): the knowledge block, "who knows what" for the characters present and
-  │     talked about (lib/knowledge/ledger.js, see "Knowledge Tracker" below); set on
-  │     every GENERATION_STARTED, '' while the extension or the knowledge tracker is off
-  ├── Fourth injection, set right after the third under the same gate — story_arc_names
-  │     (IN_CHAT, depth 1, system): the taken-names block, every name the ledger's
-  │     characters use (lib/knowledge/names.js, see "Knowledge Tracker" below)
+  │     story_arc_signals (IN_CHAT, depth 0) — ARC PACING brake for the pacing clock,
+  │       continuation guard + confidentiality clause, and PLANT CHECK (:PLANTED / :FIRED)
+  │       with autoTrack on. Never contains BEAT CHECK (narrator never sees fulfillments).
+  │     story_arc_knowledge (IN_CHAT, depth 1, system) — slimmed "who knows what" block
+  │       (lib/knowledge/memory-batch.js), hard-capped at 800 tokens: Voice & look anchors
+  │       for present characters, StoryImage-compatible details/appearance, intersected
+  │       Has met: lines, and restricted/private facts (skipping recent shared recaps).
   └── On CHAT_COMPLETION_PROMPT_READY: stamp each user message in the OUTGOING
-        prompt array with "[Arc: message N of ~M]", N derived from that message's
-        own chat index. Old positions never change bytes, so the provider's
-        prefix cache survives. Stored chat and the UI are untouched.
+        prompt array with "[Arc: message N of ~M]" (prefix-cache safe)
        |
        v
-Beat Recognition and Progress Tracking  (lib/injection/signals.js,
-                                        lib/planning/beat-completion.js)
-  ├── On MESSAGE_RECEIVED: scan AI message for [ARC_SIGNAL:arcId:itemId:VERB]
-  │     (emitted HTML-comment-wrapped; bare form still parsed for old messages);
-  │     COMPLETE markers are asked for only while the knowledge tracker is off
-  ├── completeBeats (both recognition paths): mark the named beats completed
-  │     (active only; at most one per arc per message); stamp arc.lastFulfilledAt
-  │     with the fulfilling message's chat index; unlock gated beats whose
-  │     unlockAfter prerequisites are all complete; complete the arc when all
-  │     non-optional beats are done; record the completion on the beat
-  │     (beat.completion) so a rollback can reopen it
-  ├── Queue PLANTED (clue) and FIRED (trigger) marks; apply the queue when a beat
-  │     completed (in this message, or in the extraction's answer) or the oldest
-  │     mark waited MARK_FLUSH_WINDOW (20) messages, so marks cost no miss of their
-  │     own when a beat completes, and at most one per 20 messages otherwise
-  ├── Strip signal tokens (and their leftover blank lines) from the message
-  ├── Scrub leaked plan identifiers (beat/arc ids, all arcs) from the message
-  ├── Save updated arc state to chat_metadata, refresh progress UI
-  ├── Knowledge tracker on: every N replies, one extraction call (not awaited) reads
-  │     the messages since the ledger's last update, records who learned what, and
-  │     reports the beats the messages fulfilled, which go through completeBeats.
-  │     Deleting, swiping or editing a message, or loading a branch, takes back what
-  │     the ledger learned from it (lib/knowledge/ledger.js)
-  └── Deleting or swiping a message, or loading a branch that ends before it, reopens
-        the beats it completed (reopenCompletionsFrom, both paths); an edit reopens
-        them before the re-extraction reads the message again (reopenCompletionsAt,
-        tracker on), and puts the arcs back when no answer is applied
-       |
-       v
-Beat Promotion  (lib/injection/signals.js — promoteNextBeats)
-  ├── On USER_MESSAGE_RENDERED: for every active episode without an active beat,
-  │     promote its first pending beat to active and persist; for every act or
-  │     saga, activate every pending milestone (a repair: every open milestone stays
-  │     active for recognition; the current one is derived, never promoted)
-  └── Between completion and promotion an episode lingers: the plan section carries a
-        "develop the consequences" directive instead of a pressure, and no beat
-        is offered for recognition. The player always reacts before the model learns
-        what comes next; the next user message always ends the linger
+Two-Cadence Background Tracking  (lib/knowledge/)
+  ├── Process A — Per-reply watcher (reply-watcher.js, prompts/watch-reply.txt):
+  │     Runs on MESSAGE_RECEIVED only when something needs watching (active non-paused arc,
+  │     StoryImage presence, or OOC user message). Reports present characters, quote-verified
+  │     beat fulfillments (honoring flexibility), quote-verified revealed secrets, conditional
+  │     planted clues (#87), and OOC-gated rewrite requests (C4). Rolls back on swipe/delete/edit.
+  ├── Process B — Settled-text memory batch (memory-batch.js, prompts/update-memory.txt):
+  │     Runs every ~10 settled messages (SETTLE_LAG = 3). Extracts slim restricted/private
+  │     facts, StoryImage details/appearance (respecting by: 'user' locks), duplicate merges,
+  │     and one-time 3rd-scene voiceAnchor (skipping lorebook-covered characters).
+  └── Acts/sagas whose last open milestone finishes set readyToClose: true (staying active
+        so undisclosed secrets remain guarded until the player picks Re-plan or Close arc);
+        episodes close automatically.
        |
        v
 UI Display  (lib/ui/)
-  ├── Settings panel in ST extension drawer (setup rows only)
-  ├── Wand-menu entry + popup (Plan / Manage / progress cards) — the everyday route
-  ├── Planning wizard popup (context preview → tier + direction → questions when the
-  │     model asked any → generation progress and review);
-  │     the same popup in revise mode re-plans an existing arc
-  ├── Arc manager popup (list arcs, focus paused/background/normal/spotlight, re-plan, delete)
-  ├── Knowledge popup (tracker on; from the Arc Manager, the wand popup and the
-  │     drawer): "What changed" (the updates' change items, fix or mark Fine) and
-  │     "Cast & facts" (search, sheets, add forms); "Names to check" in both
-  └── Progress rows in the drawer and the wand popup (title, tier, phase, beat
-        squares, "~N messages to the next phase", the stall or overrule warning
-        with Re-plan)
+  ├── Settings panel in ST extension drawer (setup rows + tracker status)
+  ├── Wand-menu entry + popup (Plan / Manage / Cast & Facts / progress cards)
+  ├── Planning wizard popup (context preview → tier + direction → questions → review)
+  ├── Arc manager popup (list arcs, focus, re-plan, close readyToClose arcs, delete)
+  ├── Cast & Facts popup (slim ~400-line cast/details/voice-anchor/facts viewer & editor)
+  ├── Prompts popup (edit/reset/inspect the 6 built-in prompts and last-sent text)
+  └── Progress rows in the drawer and the wand popup (title, tier, phase, beat squares,
+        readyToClose Re-plan / Close arc prompt, stall nudge)
 ```
 
 ## Module Responsibilities

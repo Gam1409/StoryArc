@@ -31,7 +31,6 @@
  */
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { listCharactersWithNames, listTakenNames, foldName } from '../lib/knowledge/names.js';
 
 const args = process.argv.slice(2);
 const commit = args.includes('--commit');
@@ -137,21 +136,7 @@ if (ledger) {
 
         const changed = JSON.stringify([before?.name, before?.aliases]) !== JSON.stringify([character.name, character.aliases]);
         if (!changed) continue;
-        let clashNote = '';
-        if (character.nameClash) {
-            // A name stays flagged only while the record still has it and another record has it too
-            const ownNames = listTakenNames({ characters: [character] });
-            const stillShared = character.nameClash.names.filter(name => ownNames.has(foldName(name))
-                && listCharactersWithNames(ledger, [name], character.id).length > 0);
-            if (stillShared.length === 0) {
-                delete character.nameClash;
-                clashNote = ' — name check cleared';
-            } else {
-                character.nameClash.names = stillShared;
-                clashNote = ` — name check keeps ${stillShared.join(', ')}`;
-            }
-        }
-        ledgerChanges.push(`${character.id}: ${JSON.stringify(before?.name)} ${JSON.stringify(before?.aliases)} → ${JSON.stringify(character.name)} ${JSON.stringify(character.aliases)}${clashNote}`);
+        ledgerChanges.push(`${character.id}: ${JSON.stringify(before?.name)} ${JSON.stringify(before?.aliases)} → ${JSON.stringify(character.name)} ${JSON.stringify(character.aliases)}`);
     }
 
     const owners = new Map();

@@ -1,9 +1,9 @@
 # Code Index
 
 - **Coverage:** `index.js`, `lib/`, `prompts/`, `tests/`, `style.css`, `manifest.json`
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-11-30
 
-File structure and module dependencies. For quick reference, see [CLAUDE.md](../../CLAUDE.md). For system design, see [architecture.md](./architecture.md).
+File structure and module dependencies (updated for the 2026-11-30 lean rewrite; see `docs/plans/2026-11-30-rewrite-design.md`). For quick reference, see [AGENTS.md](../../AGENTS.md). For system design, see [architecture.md](./architecture.md).
 
 ## Directory Structure
 
@@ -13,50 +13,28 @@ StoryArc/
 ├── style.css                   # CSS import hub
 ├── manifest.json               # SillyTavern extension manifest
 ├── .gitignore                  # Git ignore rules
-├── CLAUDE.md                   # AI coding assistant reference
+├── AGENTS.md                   # AI coding assistant reference
 ├── prompts/
 │   ├── analyze-context.txt     # Phase 1 prompt: analyze harvested context into story state;
 │   │                           #   explains the [BEING RE-PLANNED] mark on existing arcs
 │   ├── ask-questions.txt       # Wizard question call: 0-5 questions about the author's
-│   │                           #   intent the direction leaves open, 2-4 suggested
-│   │                           #   answers each; never plot, twists or secrets, never
-│   │                           #   whether or how another plot thread fits (rule 7, #98)
+│   │                           #   intent the direction leaves open (including PC agency)
 │   ├── generate-arc.txt        # Phase 2 prompt: produce JSON arc plan from analysis;
-│   │                           #   asks for both faces of each beat (pressure +
-│   │                           #   fulfillment, one on-screen moment: never a tally
-│   │                           #   of scenes or a chain of events) plus breather
-│   │                           #   beats and unresolved threads; {{TIER_BLOCK}} sets beat kind, count and
-│   │                           #   length band ("Scene beats only" tags the episode-only
-│   │                           #   guidelines); {{ARC_SO_FAR}} on re-plan; {{CAST_BLOCK}}
-│   │                           #   and {{CAST_CHECKLIST}} with the tracker on; renders enabled
-│   │                           #   arc directives as a STANDING CONSTRAINTS section;
-│   │                           #   {{THREAD_BLOCK}} and principle 8 keep the plan in its
-│   │                           #   own plot thread (#101, ADR-0011)
-│   ├── check-plan.txt          # Phase 3 prompt: plan check — rewrite give-away triggers
-│   │                           #   and pressures, list revealed secrets (re-plan),
-│   │                           #   rewrite tally/chain fulfillments ({{FULFILLMENTS}},
-│   │                           #   kind "fulfillment") into one moment, gate triggers
-│   │                           #   on secrets (step 4 TRIGGER GATES, "gates"); author's answers ({{AUTHOR_ANSWERS}}) as
-│   │                           #   public input; step 2 also rewrites contradictions
-│   │                           #   with the cast's details, sweeping world facts and
-│   │                           #   off-register items (ADR-0009 amendment); step 5 judges
-│   │                           #   the plot thread ({{THREAD_BLOCK}}, {{EXISTING_ARCS}},
-│   │                           #   {{ANALYSIS_BLOCK}} on a new plan; foreign pressures,
-│   │                           #   kind "premise", #105; foreign beats, secrets and
-│   │                           #   triggers in "foreign", #106); answers JSON (ADR-0006)
-│   ├── extract-knowledge.txt   # Knowledge extraction prompt (ADR-0007): who is present,
-│   │                           #   new characters, who learned which fact and how,
-│   │                           #   revealed secrets with what was heard, and (task 6)
-│   │                           #   the {{DEVELOPMENTS}} the messages fulfilled
-│   │                           #   (ADR-0008); answers JSON. Character details and
-│   │                           #   appearance live in ledger.js constants (DETAILS_TASK)
-│   ├── find-appearance.txt     # Appearance search prompt ("Find details"): one
-│   │                           #   character's gender, age, role and looks from the
-│   │                           #   definitions and passages, one value per kind with
-│   │                           #   every source it uses; answers JSON
-│   └── seed-state.txt          # Standing state seed prompt (2026-11-17): one character's
-│                               #   style, manner and stances now, from their details,
-│                               #   facts and always-on lorebook entries; answers JSON
+│   │                           #   asks for pressure + fulfillment (one on-screen moment,
+│   │                           #   no weak or-escapes, PC agency), {{TIER_BLOCK}},
+│   │                           #   {{ARC_SO_FAR}} (with OOC player notes on re-plan),
+│   │                           #   {{CAST_BLOCK}}, and enabled arc directives
+│   ├── check-plan.txt          # Phase 3 prompt: narrow 4-job plan check — (1) revealed
+│   │                           #   secrets on re-plan, (2) give-away rewrites on pressures
+│   │                           #   and trigger actions, (3) one-moment / process-milestone
+│   │                           #   fulfillment rewrites, (4) trigger gates (ADR-0006)
+│   ├── watch-reply.txt         # Process A (per-reply watcher): present characters,
+│   │                           #   quote-verified beat fulfillments (honoring flexibility),
+│   │                           #   quote-verified revealed secrets, conditional planted
+│   │                           #   clues (#87), and OOC-gated rewrite detection (C4)
+│   └── update-memory.txt       # Process B (settled-text memory batch, every ~10 msgs):
+│                               #   slim restricted facts, StoryImage details & appearance,
+│                               #   duplicate merges, and one-time 3rd-scene voiceAnchor
 ├── lib/
 │   ├── core/
 │   │   ├── constants.js        # MODULE_NAME, INJECTION_HEADER, defaultSettings,
@@ -427,111 +405,31 @@ StoryArc/
 │   │                           #   stripSignalsFromMessage() — removes tokens + blank-line residue;
 │   │                           #   scrubArcInternals() — deletes leaked beat/arc ids from message
 │   ├── knowledge/
-│   │   ├── rejection.js        # The take-out of a rejected span (C4): proposeRejectedSpan(),
-│   │   │                       #   proposeSpanFromMessage(), findNewVersionAfter(),
-│   │   │                       #   takeOutRejectedSpan() (mark, drop, characters, beats,
-│   │   │                       #   hide, re-read the new version), dropCharactersOnlyInRejected()
 │   │   ├── message-ids.js      # Story Arc's message id in a message's extra; also the
-│   │   │                       #   rejected mark (REJECTED_KEY, isRejectedMessage), the
-│   │   │                       #   rewrite offer mark and isMarkedOutOfCharacter()
-│   │   │                       #   (MESSAGE_ID_KEY): assignCoveredMessageIds(chat,
-│   │   │                       #   from, last) gives one to every read message,
-│   │   │                       #   messageIdOf(message) reads it, giveMessageId(message)
-│   │   │                       #   gives one message an id, hidden or not, marking an id it
-│   │   │                       #   creates (SEARCH_ID_KEY, isIdFromSearch: not a read; the
-│   │   │                       #   appearance search's accepted finding); shared by the
-│   │   │                       #   ledger, planning/beat-completion.js and ui/knowledge-popup.js
-│   │   ├── appearance-search.js # The appearance search (2026-11-11), in the order it
-│   │   │                       #   runs: searchAppearance(ledger, characterId, chat,
-│   │   │                       #   persona) → findDefinitions (persona, card, lorebook
-│   │   │                       #   text that names them; labels persona/card/lore N)
-│   │   │                       #   → findAppearancePassages (whole chat, hidden
-│   │   │                       #   messages included, ≤3 per feature, 6000 chars)
-│   │   │                       #   → findNamingPassages (newest passages naming them,
-│   │   │                       #   for gender/age/role, 4000 chars), the
-│   │   │                       #   find-appearance.txt call, the parse (bad items dropped),
-│   │   │                       #   listOfferedFindings(character, findings) (unknown,
-│   │   │                       #   newer and different, or a refinement; never locked);
-│   │   │                       #   listSearchNames and namesPattern also mark the names
-│   │   │                       #   in the sheet's sources well (ui/knowledge-popup.js)
-│   │   ├── names.js            # Taken names (#39): buildTakenNamesBlock(ledger) —
-│   │   │                       #   the rule header + every name word on one line,
-│   │   │                       #   sorted by folded form (printTakenNames(ledger),
-│   │   │                       #   also the planner's cast block); listTakenNames(ledger)
-│   │   │                       #   (folded form → first spelling, hyphenated words
-│   │   │                       #   whole and by part), nameWords(name), foldName();
-│   │   │                       #   reused by the name flag (#35), the planner (#36)
-│   │   │                       #   and the plan check's rename guards (#49);
-│   │   │                       #   listCharactersWithNames(ledger, names, exceptId)
-│   │   │                       #   → who has the flagged names now (the notice)
-│   │   ├── state-seed.js       # The standing state seed (2026-11-17): seedStandingState-
-│   │   │                       #   AfterUpdate() from index.js after a reply's update;
-│   │   │                       #   listCharactersToSeed (present, ≥ STATE_SEED_MIN_FACTS,
-│   │   │                       #   no state), buildSeedVariables, parseSeedAnswer,
-│   │   │                       #   applySeededState → seed entries { at: null, by: 'seed' }
-│   │   └── ledger.js           # The knowledge tracker's process (ADR-0007), sections in
-│   │                           #   the order it runs, helpers after their first caller;
-│   │                           #   every ledger operation changes the stored ledger in
-│   │                           #   place and returns true when it changed; the update
-│   │                           #   functions return { ledgerChanged, beatsChanged,
-│   │                           #   flaggedCharacters? } (new characters with a taken
-│   │                           #   name; applyExtractionAnswer sets their nameClash):
-│   │                           #   Update after a reply — updateKnowledgeAfterReply(i),
-│   │                           #   every N replies, one at a time, stale answers dropped;
-│   │                           #   completeFulfilledBeats() after the apply →
-│   │                           #   completeBeats, then flushPendingMarks(i, true);
-│   │                           #   Extraction — extractKnowledge(ledger, chat, fromIndex,
-│   │                           #   persona) → parsed answer or null; listShownSecrets(arcs),
-│   │                           #   listRecognisableBeats(arcs) → {{DEVELOPMENTS}}
-│   │                           #   (autoTrack on only), listArcPlans(arcs) → {{PLANS}},
-│   │                           #   resolveRulings() → storeRulings() (rulings on the arc),
-│   │                           #   buildKnowledgeExtractionVariables(),
-│   │                           #   parseKnowledgeExtractionAnswer() (all or nothing,
-│   │                           #   except the fulfilled list: broken items dropped),
-│   │                           #   resolveRevealedSecrets() (keeps the heard text),
-│   │                           #   resolveFulfilledDevelopments() (listed active beats,
-│   │                           #   at inside the read messages);
-│   │                           #   Apply — applyExtractionAnswer(ledger, answer, from,
-│   │                           #   last): new names first (newNames → aliases of the
-│   │                           #   named record, a name another record has refused),
-│   │                           #   a shared name word (isSharedNameWord over
-│   │                           #   listNameWordCarriers) resolves to nobody, is
-│   │                           #   refused as a new name, dropped as an alias,
-│   │                           #   then the teller of a told fact holds it too, an
-│   │                           #   at outside from..last falls back to last; given the
-│   │                           #   chat, gives the read messages a message id (extra.
-│   │                           #   story_arc_message_id) and stores messageId;
-│   │                           #   nextLedgerId(prefix, entries);
-│   │                           #   Update log — recordKnowledgeUpdate() keeps the newest
-│   │                           #   KNOWLEDGE_UPDATE_LOG_CAP (20) records in updateLog:
-│   │                           #   update/reextract (beats as counts only: fulfilled,
-│   │                           #   beatsCompleted), skipped (no answer, chat changed,
-│   │                           #   ledger moved), rollback; knowledgeHoldings() +
-│   │                           #   holdingsChange() find what a step added or removed;
-│   │                           #   createdChangeItems() lists the change items of an
-│   │                           #   update/reextract record (#67); listChangeItems(record)
-│   │                           #   gives each its item key; dropReviewedMarksOfGoneItems()
-│   │                           #   + presentChangeItemKeys() drop the reviewed marks of items
-│   │                           #   a rollback removed (dropKnowledgeFrom,
-│   │                           #   dropKnowledgeLearnedAt);
-│   │                           #   Roll back — rollBackKnowledgeFrom(N) (delete, branch
-│   │                           #   load) via followMessagesById(ledger, chat) (entries
-│   │                           #   with a message id follow their message) and
-│   │                           #   dropKnowledgeFrom(ledger, N) (user entries,
-│   │                           #   at null, stay), updateKnowledgeAfterSwipe(i),
-│   │                           #   updateKnowledgeAfterEdit(i) (the answer replaces
-│   │                           #   what i taught; a failed call keeps it and goes on
-│   │                           #   pendingReextractions, retried after reply updates);
-│   │                           #   the re-extraction completes beats like the update
-│   │                           #   after a reply;
-│   │                           #   Inject — injectKnowledgeBlock(): story_arc_knowledge,
-│   │                           #   then story_arc_names (names.js), both in-chat
-│   │                           #   depth 1, system, '' while off;
-│   │                           #   Build — buildKnowledgeBlock(ledger, chat): EVERYONE KNOWS
-│   │                           #   (public facts), then Knows lines with "shared only with"
-│   │                           #   for present + talked-about characters, KNOWLEDGE_LIST_CAP = 5;
-│   │                           #   withoutTaggedElements drops status blocks before names count;
-│   │                           #   characterName(ledger, id) (also for the popup), characterDisplayName(ledger, character): an unnamed relative reads "<other>'s <kinship>" (#55)
+│   │   │                       #   rejected mark (REJECTED_KEY, isRejectedMessage) and
+│   │   │                       #   isMarkedOutOfCharacter()
+│   │   ├── ledger-ops.js       # Shared pure ledger helpers: migrateKnowledgeLedger,
+│   │   │                       #   character matching, StoryImage details/appearance
+│   │   │                       #   helpers, quote verification (findQuoteInText),
+│   │   │                       #   mergeCharacters, deleteCharacter, relation formatting
+│   │   ├── reply-watcher.js    # Process A — per-reply watcher (prompts/watch-reply.txt):
+│   │   │                       #   conditional watchAfterReply (present + StoryImage
+│   │   │                       #   record creation, quote-verified beats honoring
+│   │   │                       #   flexibility, quote-verified revealed secrets,
+│   │   │                       #   conditional #87 planted clues, OOC-gated isRewrite),
+│   │   │                       #   rollBackWatcherFrom, watchAfterSwipe, watchAfterEdit,
+│   │   │                       #   rewatchMessage
+│   │   ├── memory-batch.js     # Process B — 10-msg settled-text memory batch
+│   │   │                       #   (SETTLE_LAG = 3, MAX_BATCH_WINDOW = 20, prompts/update-memory.txt):
+│   │   │                       #   slim restricted facts, StoryImage details & appearance
+│   │   │                       #   (respecting by: 'user' locks), duplicate merges,
+│   │   │                       #   one-time 3rd-scene voiceAnchor (skipping lorebook-
+│   │   │                       #   covered characters); buildKnowledgeBlock (depth-1,
+│   │   │                       #   800-token cap, intersected Has met:, recent recap skip)
+│   │   └── rejection.js        # The take-out of a rejected span (C4): proposeRejectedSpan,
+│   │                           #   proposeSpanFromMessage, findNewVersionAfter,
+│   │                           #   takeOutRejectedSpan (mark, drop, characters, beats,
+│   │                           #   hide, re-watch new version)
 │   ├── ui/
 │   │   ├── settings-panel.js   # renderSettingsPanel() — extension drawer HTML:
 │   │   │                       #   actions row first (Plan / Manage / Knowledge),
@@ -685,7 +583,6 @@ StoryArc/
 │                               #   placeholders; on the .am tokens (#83)
 ├── scripts/
 │   ├── ledger-at-message.mjs   # The ledger of a chat file cut back to one message (shared)
-│   ├── replay-extraction.mjs   # Replay the extraction over one window through the ST server
 │   ├── rebuild-knowledge-block.mjs # Diagnosis: the knowledge block the narrator got at
 │   │                           #   one message of a chat file, ledger cut back to then;
 │   │                           #   run with node --import ./tests/setup.js

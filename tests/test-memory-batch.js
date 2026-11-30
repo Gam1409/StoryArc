@@ -193,7 +193,7 @@ describe('maybeRunMemoryBatch — 10-message cadence over settled text', () => {
         for (let i = 0; i < BATCH_INTERVAL + SETTLE_LAG - 1; i++) {
             chat.push({ is_user: i % 2 === 0, name: 'Test', mes: `Story turn ${i}` });
         }
-        chat_metadata.story_arc = { version: 1, arcs: [], settings: {}, knowledge: baseLedger() };
+        chat_metadata.story_arc = { version: 1, arcs: [], settings: {}, knowledge: { ...baseLedger(), lastUpdatedAt: null } };
 
         assert.equal(await maybeRunMemoryBatch(), false, 'one short of settled threshold');
         assert.equal(calls, 0);
@@ -202,6 +202,30 @@ describe('maybeRunMemoryBatch — 10-message cadence over settled text', () => {
         assert.equal(await maybeRunMemoryBatch(), true, 'runs once threshold is reached');
         assert.equal(calls, 1);
         assert.equal(chat_metadata.story_arc.knowledge.lastBatchAt, chat.length - 1 - SETTLE_LAG);
+    });
+
+    it('caps any batch window to 20 messages and seeds lastBatchAt from lastUpdatedAt on legacy chats', async () => {
+        const legacy = { ...baseLedger(), lastUpdatedAt: 150 };
+        migrateKnowledgeLedger(legacy);
+        assert.equal(legacy.lastBatchAt, 150, 'migration seeds lastBatchAt from lastUpdatedAt');
+
+        let promptSeen = '';
+        ConnectionManagerRequestService.sendRequest = async (_profile, messages) => {
+            promptSeen = messages[0].content;
+            const text = JSON.stringify({ voiceAnchors: [], details: [], learned: [], holdersAdded: [], retracted: [], merges: [] });
+            return () => (async function* () { yield { text }; })();
+        };
+
+        chat.length = 0;
+        for (let i = 0; i < 40; i++) {
+            chat.push({ is_user: i % 2 === 0, name: 'Test', mes: `Long story turn ${i}` });
+        }
+        chat[30] = { is_user: true, name: 'Test', mes: '((OOC: Marcus is actually 42, not 35))' };
+        chat_metadata.story_arc = { version: 1, arcs: [], settings: {}, knowledge: { ...baseLedger(), lastUpdatedAt: null } };
+
+        assert.equal(await maybeRunMemoryBatch(), true);
+        assert.ok(!promptSeen.includes('[#0]'), 'oldest messages beyond 20-message cap are omitted');
+        assert.ok(promptSeen.includes('Marcus is actually 42'), 'user OOC correction reaches batch prompt for retraction');
     });
 });
 

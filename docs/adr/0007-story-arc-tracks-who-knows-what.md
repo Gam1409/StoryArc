@@ -59,3 +59,12 @@ The player corrects a reply out of character, and the narrator writes the new ve
 - **Records.** A record was never rolled back before. A character known only from the span now goes with it.
 - **Readers.** Readers that read hidden messages on purpose (the planner's chat window, the appearance search) skip a rejected one.
 - **What it costs.** No call is added per reply, and nothing is added to what the narrator gets.
+
+## Amendment 2026-11-30: two-cadence watcher and batch memory replace the monolithic extraction
+
+In the lean rewrite (`docs/plans/2026-11-30-rewrite-design.md`), the 13-task monolithic `extract-knowledge.txt` / `ledger.js` extraction was split into two narrow processes on the tracker profile:
+
+- **Process A — Per-reply watcher (`lib/knowledge/reply-watcher.js`, `prompts/watch-reply.txt`):** Runs after each assistant reply only when something needs watching (an active non-paused arc, `StoryImage` cast presence, or an OOC user message for rewrite detection). Reports `present` characters (creating minimal records for `StoryImage`), quote-verified beat fulfillments (honoring `flexibility`), quote-verified revealed secrets, conditional planted clues (`#87`), and OOC-gated `isRewrite` (C4 take-out). Rolls back cleanly on swipe, delete, edit, or branch load.
+- **Process B — Settled-text memory batch (`lib/knowledge/memory-batch.js`, `prompts/update-memory.txt`):** Runs every ~10 settled messages (`SETTLE_LAG = 3`, so swiped replies are skipped). Extracts slim restricted/private facts, `StoryImage`-compatible character details and appearance (respecting `by: 'user'` locks), duplicate-character merges, and a one-time 3rd-scene `voiceAnchor` (skipping characters already covered by lorebook entries).
+- **Depth-1 `story_arc_knowledge` block:** Hard-capped at 800 tokens, skips recent already-shared recaps (when 2+ characters are present and all present already know), intersects `Has met:` strictly with covered characters, and prints `Voice & look:` anchors for present characters.
+- **Retired:** The `story_arc_names` taken-names ban list (`lib/knowledge/names.js`), `state-seed.js` / `seed-state.txt`, `appearance-search.js` / `find-appearance.txt`, automatic LLM `OVERRULED` ruling extraction (replaced by deterministic OOC user-line extraction into re-plan), the SVG Map, and the 5,600-line review-inbox Knowledge popup (replaced by a ~400-line **Cast & Facts** popup). Existing ledgers migrate cleanly via `migrateKnowledgeLedger`, preserving all characters, `by: 'user'` locked details, and `StoryImage` compatibility.

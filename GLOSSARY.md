@@ -38,7 +38,7 @@ An act or saga that goes on off-screen. The model sees only its title and an ins
 _Avoid_: lurking, simmering, offscreen
 
 **Spotlight** (focus):
-The arc is pushed to the front. Only one arc at a time: spotlighting an arc sends the previous one back to normal. For an act or saga, its current milestone's pressure is placed in the main block with a request that the world story move, never naming a milestone to reach, and its secrets, triggers and foreshadowing are added. In normal focus an act or saga shows only its premise and its current milestone's pressure. For an episode it only makes that episode the pacing clock.
+The arc is pushed to the front ("push this arc"). Only one arc at a time: spotlighting an arc sends the previous one back to normal. For an act or saga, its section is ordered first and its current milestone's pressure is placed under `BRING TO A HEAD` with a trailer sentence asking that the world story move (never naming a milestone to reach). In normal focus an act or saga carries the same gated secrets, triggers and foreshadowing under `STANDING PRESSURE`. For an episode it makes that episode the pacing clock.
 _Avoid_: foregrounded, focused, pushed, urgent
 
 **Pacing clock**:
@@ -77,8 +77,11 @@ _Avoid_: survey, interview, preferences
 Regenerating the unfulfilled part of an active arc from the story's current state, keeping its identity, its revealed secrets and its fulfilled beats. The secrets not yet revealed are planned again with the rest. May keep the tier or grow it (episode → act → saga), never shrink it.
 _Avoid_: revise, regenerate, reroll
 
+**Ready to close**:
+An act or saga whose final open non-optional milestone has completed, but which stays active with `readyToClose: true` so its undisclosed secrets remain guarded until the player explicitly chooses **Re-plan** (to continue the arc) or **Close arc**. Episodes still complete automatically.
+
 **Past arc**:
-An arc that is no longer active: completed (by the player, or once its last open beat is done) or abandoned by the player. It is out of the prompt and its beats are no longer checked; the Arc Manager lists it under "Past arcs".
+An arc that is no longer active: completed (automatically for episodes when the last non-optional scene beat finishes, or by the player via Close arc for acts/sagas) or abandoned by the player. It is out of the prompt and its beats are no longer checked; the Arc Manager lists it under "Past arcs".
 _Avoid_: archived arc, old arc, closed arc
 
 **Reactivate**:
@@ -118,7 +121,7 @@ The face of a beat used only for recognition: the one on-screen moment at which 
 _Avoid_: intention, completion condition, outcome
 
 **Recognition**:
-The report that the story has already fulfilled a beat: from the knowledge extraction when the knowledge tracker is on, from the narrator via a hidden marker when it is off. The only automatic way a beat completes; a completion is reopened when the message it happened in is deleted or swiped.
+The report that the story has already fulfilled a beat, made by the per-reply watcher (`lib/knowledge/reply-watcher.js`, gated by `autoTrack`) with a verbatim quote checked against the reply and honoring each beat's `flexibility` bar. The narrator never sees fulfillments. The only automatic way a beat completes; a completion is reopened when the message it happened in is deleted, swiped or edited.
 _Avoid_: signal, tracking, advancement
 
 ### Story state
@@ -192,9 +195,18 @@ _Avoid_: deleted messages, discarded reply
 The knowledge ledger's characters with their names and aliases, as the planner and the plan check see them. A plan names a cast member exactly as the cast does; a new character in a plan is anyone not in the cast. Each cast member may also carry character details, which the narrator sees for the characters present or talked about; the planner and the plan check see only the names. An unnamed relative is a cast member too, but the planner and the plan check do not see it, since it has no name. Empty while the knowledge tracker is off.
 _Avoid_: roster, character list
 
-**Map** (Knowledge popup):
-The Knowledge popup's view of the cast as rings around the scene: present characters in the centre, then those who learned a fact in the last hundred messages, then those who learned one earlier, then those who know none. Records that share a name word sit side by side, so a likely duplicate shows next to its other half; relations are lines between two characters. For seeing and finding: selecting a character opens its sheet, dropping one character onto another proposes merging them.
-_Avoid_: graph, network, cast map (in UI text)
+**Voice anchor** (character):
+A one-time 1–2 sentence summary of how a recurring character sounds, acts and carries themselves, written automatically by the settled-text memory batch once the character has appeared in at least three scenes (and skipped if an active lorebook entry already covers them). Shown to the narrator as `Voice & look:` when the character is present, and editable in the Cast & Facts popup.
+_Avoid_: standing state, personality profile
+
+**Reply watcher**:
+Process A of the knowledge tracker (`lib/knowledge/reply-watcher.js`, `prompts/watch-reply.txt`). Runs after an assistant reply only when something needs watching (an active non-paused arc, `StoryImage` cast presence, or an OOC user message for rewrite detection). Reports present characters, quote-verified beat fulfillments, quote-verified revealed secrets, conditional planted clues and OOC-gated rewrite requests.
+
+**Memory batch**:
+Process B of the knowledge tracker (`lib/knowledge/memory-batch.js`, `prompts/update-memory.txt`). Runs every ~10 settled messages (`SETTLE_LAG = 3`, skipping swiped/unsettled replies). Extracts slim restricted/private facts, `StoryImage`-compatible character details and appearance (respecting `by: 'user'` locks), duplicate character merges, and one-time `voiceAnchor` entries.
+
+**Cast & Facts** (Knowledge popup):
+The slimmed Knowledge popup (`lib/ui/knowledge-popup.js`) for viewing and editing cast members, their aliases, `StoryImage` details/appearance (with `by: 'user'` locks), voice anchors, merges, and restricted facts. Replaces the retired What Changed inbox and SVG Map.
 
 **Character details**:
 A cast member's gender, age, role (job or place in the world, plus where it puts them), relation (kinship to another cast member) and status (alive or dead), each recorded only as the story text states it. A detail the text has not stated is unknown and is never guessed. A detail the story has set is binding: a different value the narrator merely states later does not replace it. Shown to the narrator in the knowledge block for the characters present or talked about. Only recorded and shown while the knowledge tracker and its character details switch are both on; the switch is off by default. The appearance belongs to the character details too, with a switch of its own and its own rules.

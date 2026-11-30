@@ -45,10 +45,9 @@ StoryArc/
 │   ├── analyze-context.txt     # Phase 1: story state analysis
 │   ├── ask-questions.txt       # The wizard's questions to the author, after Phase 1
 │   ├── generate-arc.txt        # Phase 2: arc outline generation
-│   ├── check-plan.txt          # Phase 3: plan check (give-aways, fulfillments, renames, other plot threads)
-│   ├── extract-knowledge.txt   # Knowledge tracker: who learned what in the new messages
-│   ├── find-appearance.txt     # Appearance search: how one character looks, from passages
-│   └── seed-state.txt          # Standing state seed: one character's first style, manner, stances
+│   ├── check-plan.txt          # Phase 3: plan check (revealed secrets, give-aways, fulfillments, trigger gates)
+│   ├── watch-reply.txt         # Process A: per-reply watcher (presence, beat recognition, revealed secrets, planted clues, rewrite)
+│   └── update-memory.txt       # Process B: settled-text memory batch (restricted facts, details/looks, merges, voice anchors)
 ├── lib/
 │   ├── core/
 │   │   ├── constants.js        # MODULE_NAME, defaults, phases, schema
@@ -62,49 +61,47 @@ StoryArc/
 │   │   ├── storage.js          # Arc CRUD on chat_metadata
 │   │   ├── replan.js           # mergeReplan: keep the situation, replace the road
 │   │   ├── arc-edit.js         # applyArcEdit, checkBeatEdit, removeBeat: hand edits in the Arc Manager
-│   │   ├── beat-completion.js  # completeBeats for both recognition paths; reopen on delete, swipe, edit, branch
+│   │   ├── beat-completion.js  # completeBeats (watcher recognition); reopen on delete, swipe, edit, branch
 │   │   ├── arc-preset.js       # The arc generation preset and connection profile
-│   │   └── prompt-edits.js     # The seven prompts: catalog, saved edits, placeholder check, describePrompts
+│   │   └── prompt-edits.js     # The six prompts: catalog, saved edits, placeholder check, describePrompts
 │   ├── injection/
-│   │   ├── builder.js          # Every prompt section per arc by (tier, focus), budget trim, beat check
+│   │   ├── builder.js          # Every prompt section per arc by (tier, focus), budget trim, signals block
 │   │   ├── narrator-prompts.js # What goes to the narrator, in one list; the record of the last send
 │   │   ├── clock.js            # Pacing clock selection, pauseArc/resumeArc
 │   │   ├── stamping.js         # Per-message arc counters on the outgoing prompt
 │   │   ├── pacing.js           # Phase calculation + directives
-│   │   └── signals.js          # ARC_SIGNAL parsing + processing
+│   │   └── signals.js          # ARC_SIGNAL parsing + processing (PLANTED/FIRED; ignores COMPLETE)
 │   ├── knowledge/
-│   │   ├── message-ids.js      # Story Arc message id on a chat message (ledger, beat completions, search), rejected mark
-│   │   ├── rejection.js        # The take-out of a rejected span: proposal, mark, drop, hide, re-read
-│   │   ├── appearance-search.js # The appearance search: passages of the whole chat, the call, the offers
-│   │   ├── names.js            # Taken names: derivation from the ledger + the names block
-│   │   ├── state-seed.js       # The standing state seed: who, the call, the seed entries
-│   │   └── ledger.js           # The whole knowledge tracker: update, extraction, apply, rollback, block
+│   │   ├── message-ids.js      # Story Arc message id on a chat message (ledger, beat completions), rejected mark
+│   │   ├── ledger-ops.js       # Shared pure ledger helpers: migration, character matching, details/appearance, merge, delete
+│   │   ├── reply-watcher.js    # Process A: per-reply watcher (present, beats, secrets, clues, OOC-gated rewrite, rollback)
+│   │   ├── memory-batch.js     # Process B: 10-msg settled-text batch memory + depth-1 buildKnowledgeBlock (800-tok cap)
+│   │   └── rejection.js        # The take-out of a rejected span: proposal, mark, drop, hide, re-watch
 │   ├── ui/
 │   │   ├── settings-panel.js   # Extension drawer content
 │   │   ├── wand-menu.js        # Wand menu entry and its popup
 │   │   ├── wizard.js           # Arc planning wizard popup
 │   │   ├── arc-manager.js      # Arc list + controls popup
-│   │   ├── knowledge-popup.js  # Knowledge popup: view and edit the knowledge ledger
+│   │   ├── knowledge-popup.js  # Cast & Facts popup: view and edit characters, details, appearance, voice anchor, facts
 │   │   ├── knowledge-status.js # The tracker's status line in the drawer (popup, panel, index.js)
 │   │   ├── sent-view.js        # What the narrator gets: the request as a strip, each part as sent
 │   │   ├── prompts.js          # The Prompts popup: read, edit and reset the prompts, the last one sent
 │   │   ├── rejection-popup.js  # The rewrite notice, the take-out dialog, "Reject from here…"
 │   │   ├── beat-strip.js       # The beat squares and tier words (Arc Manager, progress rows)
-│   │   ├── undo-stack.js       # A popup session's undo (Knowledge popup, Arc Manager)
+│   │   ├── undo-stack.js       # A popup session's undo (Arc Manager)
 │   │   └── progress.js         # The active arcs' rows (drawer, wand popup)
 │   └── css/
 │       ├── wizard.css          # Wizard popup styles
 │       ├── settings-panel.css  # Settings drawer and wand popup styles
 │       ├── arc-manager.css     # Arc manager styles
-│       ├── knowledge.css       # Knowledge popup styles
+│       ├── knowledge.css       # Cast & Facts popup styles
 │       ├── progress.css        # Progress row layout
 │       ├── sent-view.css       # What the narrator gets: strip and reader
 │       ├── prompts.css         # The Prompts popup and the drawer's Prompts entry
 │       └── rejection.css       # The take-out dialog
 ├── scripts/
 │   ├── rebuild-knowledge-block.mjs # The knowledge block the narrator got at one message
-│   ├── replay-extraction.mjs   # Replay the knowledge extraction over one window, through the ST server
-│   ├── ledger-at-message.mjs   # The ledger of a chat file cut back to one message (both scripts)
+│   ├── ledger-at-message.mjs   # The ledger of a chat file cut back to one message
 │   └── rename-characters.mjs   # Rename characters across a chat file and its lorebooks
 ├── tests/
 │   ├── run.sh                  # Node.js test runner

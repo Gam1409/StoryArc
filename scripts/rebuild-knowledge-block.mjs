@@ -22,13 +22,11 @@ import { ledgerAtMessage } from './ledger-at-message.mjs';
 
 const args = process.argv.slice(2);
 const withDetails = !args.includes('--no-details');
-// Appearance and standing state print as with their switches on (isAppearanceEnabled, isStandingStateEnabled).
 const withAppearance = withDetails && args.includes('--appearance');
-const withState = withDetails && args.includes('--state');
 const ledgerAtArg = args.find(arg => arg.startsWith('--ledger-at='))?.split('=')[1];
 const [chatFile, messageIndexArg] = args.filter(arg => !arg.startsWith('--'));
 if (!chatFile) {
-    console.error('Usage: node --import ./tests/setup.js scripts/rebuild-knowledge-block.mjs <chat.jsonl> [messageIndex] [--ledger-at=N] [--no-details] [--appearance] [--state]');
+    console.error('Usage: node --import ./tests/setup.js scripts/rebuild-knowledge-block.mjs <chat.jsonl> [messageIndex] [--ledger-at=N] [--no-details] [--appearance]');
     process.exit(1);
 }
 
@@ -46,4 +44,4 @@ if (!storedLedger) {
 const { ledger, scene, meetingsFromScenes } = ledgerAtMessage(storedLedger, ledgerIndex);
 console.error(`Block at message ${messageIndex}, ledger up to ${ledgerIndex}; scene from message ${scene.at}; ${ledger.meetings.length} meetings`
     + `${meetingsFromScenes ? ' (from the scenes: the ledger has none yet)' : ''}.`);
-console.log(buildKnowledgeBlock(ledger, messages.slice(0, messageIndex + 1), withDetails, withAppearance, withState));
+console.log(buildKnowledgeBlock(ledger, messages.slice(0, messageIndex + 1), withDetails, withAppearance));

@@ -179,9 +179,9 @@ describe('buildArcAlert — the warning line', () => {
         assert.ok(html.includes('data-act="replan" data-id="act-1"'));
     });
 
-    it('with every required beat done, notes that the arc is still in the prompt and offers Complete it and Re-plan', () => {
+    it('with every required beat done, notes that the arc is still active and offers Re-plan and Close arc', () => {
         const arc = makeAct({ beats: [{ id: 'm1', status: 'completed' }, { id: 'm2', status: 'active', optional: true }] });
-        assert.equal(textOf(buildArcAlert(arc)), 'Every milestone is done, and the arc is still active, so the narrator keeps getting it. Complete it Re-plan');
+        assert.equal(textOf(buildArcAlert(arc)), 'Every milestone is done, and the arc is still active. 1 undisclosed secret still guarded. Re-plan Close arc');
     });
 
     it('a stall: how long no beat landed, how often one is due, and Re-plan, Spotlight it, Ignore', () => {

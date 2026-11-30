@@ -282,4 +282,41 @@ describe('watchAfterReply, rollBackWatcherFrom, watchAfterSwipe, watchAfterEdit'
         assert.equal(swiped.beatsChanged, false);
         assert.equal(calls, 2);
     });
+
+    it('emits { requestMessageId, newVersionMessageId } for C4 rewrite offers and does not rewind HEAD on older edits', async () => {
+        const ledger = {
+            characters: [{ id: 'c_ellie', name: 'Ellie', aliases: [], scenesSeen: 1, details: { hair: [{ value: 'black', at: 5, messageId: 'm5' }, { value: 'short bob', at: null, by: 'user' }] } }],
+            facts: [],
+            scene: { at: 10, messageId: 'm10', present: ['c_ellie'] },
+            sceneHistory: [{ at: 4, messageId: 'm4', present: [] }],
+            meetings: [],
+            lastUpdatedAt: 10,
+            lastUpdatedMessageId: 'm10',
+        };
+        const olderEdit = await applyWatchAnswer({
+            ledger,
+            activeArcs: [],
+            answer: { present: ['c_ellie', 'Noor'], isRewrite: true },
+            messageIndex: 4,
+            messageId: 'm4',
+            coveredText: 'Noor steps in.',
+            oocRequestIndex: 3,
+            oocRequestMessageId: 'm3',
+            tasks: { present: true, rewrite: true },
+        });
+        assert.deepEqual(olderEdit.rewriteOffer, { requestMessageId: 'm3', newVersionMessageId: 'm4' });
+        assert.equal(ledger.scene.at, 10, 'HEAD scene is not rewound by editing an older message');
+        assert.equal(ledger.lastUpdatedAt, 10, 'lastUpdatedAt is not rewound by editing an older message');
+        assert.equal(ledger.sceneHistory.find(s => s.at === 4)?.present.length, 2, 'older sceneHistory entry updated in place');
+
+        // rollBackWatcherFrom trims non-user details >= firstGoneIndex while preserving by: 'user'
+        chat.length = 0;
+        for (let i = 0; i < 5; i++) chat.push({ is_user: false, name: 'N', mes: `m${i}`, extra: { story_arc_message_id: `m${i}` } });
+        ledger.characters[0].details.role = [{ value: 'guard', at: 6, messageId: 'm6' }];
+        chat_metadata.story_arc = { version: 1, arcs: [], settings: {}, knowledge: ledger };
+        await rollBackWatcherFrom(5);
+        assert.equal(ledger.characters[0].details.role, undefined, 'auto detail at >= firstGoneIndex rolled back');
+        assert.equal(ledger.characters[0].details.hair.length, 1, 'auto entry rolled back while user lock stayed');
+        assert.equal(ledger.characters[0].details.hair[0].by, 'user');
+    });
 });
