@@ -36,6 +36,7 @@ function makeArc(overrides = {}) {
                 pressure: 'The symptoms are getting harder to hide.',
                 intention: 'She has admitted the infection to him.',
                 status: 'active',
+                phase: 'setup',
                 optional: false,
             },
             {
@@ -43,6 +44,7 @@ function makeArc(overrides = {}) {
                 pressure: 'He starts asking questions she cannot deflect.',
                 intention: 'He has forced the subject into the open.',
                 status: 'pending',
+                phase: 'escalation',
                 optional: false,
             },
         ],
@@ -128,7 +130,7 @@ describe('buildInjection — episode section content', () => {
         const setup = withChatLength(0, () => buildInjection([makeFullArc()]));
         assert.ok(setup.includes('PACING RULES:\n- You are in SETUP phase. Plant seeds. Build atmosphere. No revelations. No confrontations.\n- If tempted to resolve something — add a complication instead.\n'));
 
-        // One of two beats done (0.5) and 20 of 40 messages (0.5): escalation.
+        // The active beat is planned for escalation and 20 of 40 messages (0.5) have passed: escalation.
         const arc = makeFullArc();
         arc.beats[0].status = 'completed';
         arc.beats[1].status = 'active';
@@ -139,11 +141,12 @@ describe('buildInjection — episode section content', () => {
         // Climax phase (#111): never tell the narrator to keep adding complications when resolving.
         const climaxArc = makeFullArc();
         climaxArc.beats = [
-            { id: 'b1', status: 'completed', pressure: 'p1', intention: 'i1' },
-            { id: 'b2', status: 'completed', pressure: 'p2', intention: 'i2' },
-            { id: 'b3', status: 'completed', pressure: 'p3', intention: 'i3' },
-            { id: 'b4', status: 'active', pressure: 'p4', intention: 'i4' },
+            { id: 'b1', status: 'completed', phase: 'setup', pressure: 'p1', intention: 'i1' },
+            { id: 'b2', status: 'completed', phase: 'development', pressure: 'p2', intention: 'i2' },
+            { id: 'b3', status: 'completed', phase: 'escalation', pressure: 'p3', intention: 'i3' },
+            { id: 'b4', status: 'active', phase: 'climax', pressure: 'p4', intention: 'i4' },
         ];
+        // The active beat is planned for the climax and 32 of 40 messages (0.8) have passed.
         const climax = withChatLength(32, () => buildInjection([climaxArc]));
         assert.ok(climax.includes('- You are in CLIMAX phase.'));
         assert.equal(climax.includes('add a complication instead'), false);
@@ -699,12 +702,12 @@ describe('triggers tied to a secret', () => {
     const linkedTrigger = { id: 'pressed_alone', condition: 'she is pressed alone', action: 'her composure cracks', secret: 'brother_leash', fired: false };
     const plainTrigger = { id: 'door_opens', condition: 'the door opens', action: 'the cold rushes in', secret: '', fired: false };
 
-    /** Setup phase: no beat completed, no messages. */
+    /** Setup phase: the active beat is planned for setup, no messages. */
     function setupArc(overrides = {}) {
         return makeArc({ secrets: [escalationSecret], triggers: [linkedTrigger, plainTrigger], ...overrides });
     }
 
-    /** Escalation phase: one of two beats done (0.5) and 20 of 40 messages (0.5). */
+    /** Escalation phase: the active beat is planned for escalation and 20 of 40 messages (0.5) have passed. */
     function inEscalation(arc, fn) {
         arc.beats[0].status = 'completed';
         arc.beats[1].status = 'active';

@@ -221,12 +221,23 @@ describe('completing a later milestone skips the earlier open ones', () => {
         assert.equal(arc.beats[3].completion.arcReadyToClose, true);
     });
 
-    it('counts skipped milestones toward the phase like completed ones', async () => {
+    it('puts the act in the phase of the milestone that is current after the skip', async () => {
         const [arc] = storeArcs(storedAct({ messageStart: 0, estimatedLength: 10 }));
         await completeBeats([{ arcId: 'act00001', beatId: 'withdrawn', at: 6 }], [arc]);
-        // 3 of 4 closed (0.75) and 12 of 10 messages: the beats hold the phase at climax.
+        // frozen_out is current now, and the plan gave it the climax.
         assert.equal(calculatePhase(arc).phase, 'climax');
-        assert.equal(calculatePhase(arc).beatRatio, 0.75);
+    });
+
+    it('counts a skipped milestone\'s phase as reached, like a completed one', async () => {
+        const act = storedAct({ messageStart: 0, estimatedLength: 10 });
+        act.beats[1].phase = 'escalation';
+        act.beats[2].phase = 'development';
+        act.beats[3].phase = 'development';
+        const [arc] = storeArcs(act);
+        await completeBeats([{ arcId: 'act00001', beatId: 'withdrawn', at: 6 }], [arc]);
+        // withdrawn (completed) and frozen_out (current) are planned for development;
+        // the skipped strings was planned for escalation, and the phase never goes backwards.
+        assert.equal(calculatePhase(arc).phase, 'escalation');
     });
 });
 

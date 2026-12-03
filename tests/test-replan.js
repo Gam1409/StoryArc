@@ -476,12 +476,20 @@ describe('mergeReplan', () => {
     });
 
     it('a grown act starts its phase and stall count like a fresh act, not two scene beats in (#90)', () => {
-        // Two scene beats closed, two milestones new: counted together the act
-        // would be half done (escalation) and allowed 3 × 60 / 4 = 45 messages.
-        const merged = mergeReplan(storedEpisode(), generatedPlan({ tier: 'act' }));
+        // Two scene beats closed, two milestones new: counted together the
+        // closed scene beats would count as reached (a beat without a phase
+        // counts as development) and the act would be allowed 3 × 60 / 4 = 45 messages.
+        const merged = mergeReplan(storedEpisode(), generatedPlan({
+            tier: 'act',
+            beats: [
+                { pressure: 'The trail goes cold.', intention: 'She has found the brother.', phase: 'setup' },
+                { pressure: 'Everyone expects vengeance.', intention: 'She has chosen mercy.', phase: 'climax' },
+            ],
+        }));
         assert.equal(merged.estimatedLength, 60);
         chat.length = 160;
         try {
+            // Its first milestone is current, and the plan gave that one setup.
             assert.equal(calculatePhase(merged).phase, 'setup');
             // 3 × 60 / 2 milestones = 90 messages after the fulfillment at 130.
             assert.equal(isStalled(merged, 220), false);

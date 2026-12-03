@@ -268,7 +268,7 @@ describe('reactivateArc — a past arc comes back', () => {
         chat.length = 300;
         assert.equal(calculatePhase(won).phase, 'resolution');
         await reactivateArc('won');
-        assert.deepEqual(calculatePhase(storedArc('won')), { phase: 'setup', label: 'Setup', messageCount: 0, beatRatio: 1, messageRatio: 0 });
+        assert.deepEqual(calculatePhase(storedArc('won')), { phase: 'setup', label: 'Setup', messageCount: 0, messageRatio: 0 });
         chat.length = 320;
         assert.equal(calculatePhase(storedArc('won')).messageCount, 20);
     });

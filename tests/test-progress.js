@@ -5,11 +5,13 @@ import { chat, chat_metadata } from './mocks/st-mocks.js';
 
 /**
  * An episode starting at chat index 0 with estimatedLength 20 and four
- * non-optional beats, the first `done` of them completed.
+ * non-optional beats, one planned for each of the first four phases, the
+ * first `done` of them completed and none active (the gap after a completion).
  */
 function episode(done, overrides = {}) {
-    const beats = Array.from({ length: 4 }, (_, i) => ({
-        id: `b${i}`, status: i < done ? 'completed' : 'pending', optional: false,
+    const phases = ['setup', 'development', 'escalation', 'climax'];
+    const beats = phases.map((phase, i) => ({
+        id: `b${i}`, status: i < done ? 'completed' : 'pending', phase, optional: false,
     }));
     return { id: 'ep', title: 'The Heist', tier: 'episode', focus: 'normal', status: 'active',
         messageStart: 0, lastFulfilledAt: 0, estimatedLength: 20, beats, ...overrides };
@@ -77,14 +79,13 @@ describe('renderProgressDisplay — card content', () => {
 describe('renderProgressDisplay — pacing line', () => {
     it('shows the messages left while the message clock holds the phase back', () => {
         // Chat length 2 of 20: setup ends at message floor(0.2 × 20) = 4, so 2 are left.
-        // The beats (1 of 4 = 0.25) alone would allow development.
         const html = withChatLength(2, () => renderProgressDisplay([episode(1)]));
 
         assert.equal(textOf(html), 'The Heist Episode · Setup 1/4 done ~2 messages to the next phase');
     });
 
     it('shows no pacing line when the beats hold the phase back', () => {
-        // Chat length 10 is past the setup boundary at 4; the beats (0 of 4) keep it in setup.
+        // Chat length 10 is past the setup boundary at 4; no beat past setup is reached, which keeps it in setup.
         const html = withChatLength(10, () => renderProgressDisplay([episode(0)]));
 
         assert.equal(textOf(html), 'The Heist Episode · Setup 0/4 done');
@@ -96,6 +97,22 @@ describe('renderProgressDisplay — pacing line', () => {
         const html = withChatLength(19, () => renderProgressDisplay([episode(4, { lastFulfilledAt: 18 })]));
 
         assert.equal(textOf(html), 'The Heist Episode · Resolution 4/4 done');
+    });
+
+    it('shows no pacing line for an act: its phase follows the current milestone, not the message count', () => {
+        // Chat length 2 of 100 would be setup with 18 messages to go by the message count.
+        const act = {
+            id: 'act', title: 'The Siege', tier: 'act', focus: 'normal', status: 'active',
+            messageStart: 0, lastFulfilledAt: 1, estimatedLength: 100,
+            beats: [
+                { id: 'm1', status: 'completed', phase: 'setup', optional: false },
+                { id: 'm2', status: 'active', phase: 'development', optional: false },
+                { id: 'm3', status: 'active', phase: 'climax', optional: false },
+            ],
+        };
+        const html = withChatLength(2, () => renderProgressDisplay([act]));
+
+        assert.equal(textOf(html), 'The Siege Act · Development 1/3 done');
     });
 
     it('puts nothing but whitespace between two rows', () => {

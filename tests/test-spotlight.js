@@ -60,8 +60,8 @@ function makeEpisode(overrides = {}) {
         triggers: [],
         estimatedLength: 40,
         beats: [
-            { id: 'sensory_bleed', pressure: 'The symptoms are getting harder to hide.', intention: 'She has admitted the infection to him.', status: 'active', optional: false },
-            { id: 'explicit_pursuit', pressure: 'He starts asking questions she cannot deflect.', intention: 'He has forced the subject into the open.', status: 'pending', optional: false },
+            { id: 'sensory_bleed', pressure: 'The symptoms are getting harder to hide.', intention: 'She has admitted the infection to him.', status: 'active', phase: 'setup', optional: false },
+            { id: 'explicit_pursuit', pressure: 'He starts asking questions she cannot deflect.', intention: 'He has forced the subject into the open.', status: 'pending', phase: 'escalation', optional: false },
         ],
         ...overrides,
     };
@@ -249,5 +249,40 @@ describe('pacing clock — brake follows the clock', () => {
     it('emits no brake when only a spotlit act is active', () => {
         const text = withChatLength(10, () => buildSignalInjection([makeAct()]));
         assert.equal(text.includes('ARC PACING:'), false);
+    });
+});
+
+describe('spotlit act — the current milestone\'s phase opens its secret and gated trigger', () => {
+    // The shape of the Luther Arkwright act (2026-12-03): six milestones, the
+    // first closed, the second planned for development like its secret.
+    function sixMilestoneAct() {
+        return makeAct({
+            estimatedLength: 110,
+            secrets: [{ id: 'original_case', content: 'He was on another case when her surge hit.', revealPhase: 'development', disclosed: false }],
+            triggers: [{ id: 'fused_steel', condition: 'she asks about the fused ring', action: 'he sets it on the table', secret: 'original_case', fired: false }],
+            foreshadowing: [],
+            beats: [
+                { id: 'm1', pressure: 'He watches her reactions.', intention: 'An anomaly is in the open.', status: 'completed', phase: 'setup', optional: false },
+                { id: 'm2', pressure: 'He risks her trust.', intention: 'He has told her the truth.', status: 'active', phase: 'development', optional: false },
+                { id: 'm3', pressure: 'p3', intention: 'i3', status: 'active', phase: 'development', optional: false },
+                { id: 'm4', pressure: 'p4', intention: 'i4', status: 'active', phase: 'escalation', optional: false },
+                { id: 'm5', pressure: 'p5', intention: 'i5', status: 'active', phase: 'escalation', optional: false },
+                { id: 'm6', pressure: 'p6', intention: 'i6', status: 'active', phase: 'climax', optional: false },
+            ],
+        });
+    }
+
+    it('sends the development secret and its trigger while the second milestone is current', () => {
+        const text = withChatLength(42, () => buildInjection([sixMilestoneAct()]));
+        assert.ok(text.includes('SECRETS (guard these carefully — do not reveal directly):\n- He was on another case when her surge hit.'), text);
+        assert.ok(text.includes('- IF she asks about the fused ring → he sets it on the table'), text);
+    });
+
+    it('keeps them back while the first milestone, planned for setup, is still current', () => {
+        const act = sixMilestoneAct();
+        act.beats[0].status = 'active';
+        const text = withChatLength(42, () => buildInjection([act]));
+        assert.equal(text.includes('He was on another case when her surge hit.'), false);
+        assert.equal(text.includes('he sets it on the table'), false);
     });
 });
