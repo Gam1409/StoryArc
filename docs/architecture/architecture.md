@@ -1,7 +1,7 @@
 # Architecture
 
 - **Coverage:** `index.js`, `lib/`, `prompts/`
-- **Last Updated:** 2026-11-30
+- **Last Updated:** 2026-12-04
 
 System design for Story Arc (updated for the 2026-11-30 lean rewrite; see `docs/plans/2026-11-30-rewrite-design.md`). For quick reference, see [AGENTS.md](../../AGENTS.md). For file index, see [code-index.md](./code-index.md).
 
@@ -71,9 +71,11 @@ Prompt Injection  (lib/injection/)
 Two-Cadence Background Tracking  (lib/knowledge/)
   ├── Process A — Per-reply watcher (reply-watcher.js, prompts/watch-reply.txt):
   │     Runs on MESSAGE_RECEIVED only when something needs watching (active non-paused arc,
-  │     StoryImage presence, or OOC user message). Reports present characters, quote-verified
-  │     beat fulfillments (honoring flexibility), quote-verified revealed secrets, conditional
-  │     planted clues (#87), and OOC-gated rewrite requests (C4). Rolls back on swipe/delete/edit.
+  │     StoryImage presence, or OOC user message). Reports present characters, beat
+  │     fulfillments on uptake (two quotes, the reaction in a later message; the beat check
+  │     also reads the four story messages before the covered ones), quote-verified revealed
+  │     secrets, conditional planted clues (#87), and OOC-gated rewrite requests (C4). Rolls
+  │     back on swipe/delete/edit.
   ├── Process B — Settled-text memory batch (memory-batch.js, prompts/update-memory.txt):
   │     Runs every ~10 settled messages (SETTLE_LAG = 3). Extracts slim restricted/private
   │     facts, StoryImage details/appearance (respecting by: 'user' locks), duplicate merges,
@@ -277,7 +279,9 @@ The arc object stored in `chat_metadata.story_arc.arcs[]`:
                              // on-screen moment. Never in the plan text; shown in the
                              // BEAT CHECK with the tracker off, in the extraction's
                              // DEVELOPMENTS with it on (ADR-0008)
-        flexibility: string, // how literally to interpret the intention
+        flexibility: string, // what may vary in how the intention is met; the watcher
+                             // shows it under the intention as "What may vary", never
+                             // as the bar (2026-12-03)
         urgency: 'when-ready' | 'soon' | 'urgent',
         status: 'pending' | 'active' | 'completed' | 'locked' | 'skipped',
                              // episode: one active at a time; act/saga: every
@@ -289,7 +293,12 @@ The arc object stored in `chat_metadata.story_arc.arcs[]`:
         optional: boolean,
         completion?: {       // only on a beat completed by recognition (beat-completion.js);
                              // never on one completed by hand
-            at: number,      // chat index of the fulfilling message
+            at: number,      // chat index of the reply after which the watcher
+                             // recognised the beat
+            eventQuote?: string,  // the watcher's quote of where the change happened
+            uptakeQuote?: string, // its quote of a character reacting to it in a later
+                             // message; both shown in the Arc Manager ("Closed at #N"),
+                             // absent on completions from before 2026-12-03
             messageId?: string,  // its Story Arc message id, when it already had one
             unlocked: string[],  // beat ids this completion unlocked (dropped by re-plan)
             skipped: string[],   // earlier milestones this completion skipped (ADR-0010)
@@ -332,7 +341,9 @@ The arc object stored in `chat_metadata.story_arc.arcs[]`:
 
 ## Phase System
 
-Five phases, each with a 0–1 percentage range applied to both beat-completion ratio and message-count ratio. The current phase is whichever of the two ratios is lower (conservative — do not rush ahead).
+Five phases. An arc is in the phase the plan gave the beat it is working on: an episode's active scene beat, an act's or saga's current milestone (`plannedPhase` in `pacing.js`, 2026-12-03). The phase never goes backwards (a closed or skipped beat's phase counts as reached), a beat without a known phase counts as development like in validation, and with every non-optional beat closed the arc is in resolution. An episode is also held back by its message count: the table's ranges applied to messages since the arc started over `estimatedLength`, and the earlier of the two phases wins (the brake of the pacing clock). An act or saga has no clock, so its message count does not hold its phase back, and its progress row shows no "~N messages to the next phase" line.
+
+Until 2026-12-03 the beats' side was the share of closed non-optional beats put through the same ranges, for every tier. That count disagreed with the plan at several beat counts, and the planner writes a secret's `revealPhase` in the words of the beats' phases: with six to eight beats and one closed the arc was still in setup while its second beat, planned for development, was current, so that beat's secret and its gated trigger were never sent (Luther Arkwright chat, replies 35 to 49, six milestones); with three milestones an act never reached climax while one was open; resolution was never reached at any allowed count. Moving the ranges only moves the mismatch to other counts.
 
 | Phase | Range | Pacing Directive |
 |-------|-------|-----------------|
@@ -379,7 +390,9 @@ Both paths call `completeBeats(completions, arcs)` in `lib/planning/beat-complet
 
 **Fulfillments are one on-screen moment.** The extraction reads only the messages since its last update, usually one user message and one reply. A fulfillment that is a tally of many scenes ("has completed her first patrols") or a chain of separate events joined by "and" never shows in such a window; the narrator did not recognise one either (`rookie_beats_and_sidekick_drills` stayed active for 439 messages in the Paragon chat with the whole chat in context). The generator asks for one moment (`generate-arc.txt`, `buildTierBlock`) and the plan check rewrites tallies and chains (see `generator.js` above). Existing arcs get one-moment fulfillments when they are re-planned; there is no migration. Marking beats complete by hand is not a recognition path; the Arc Manager's toggle stays an override.
 
-**The completion record.** A completion with an `at` stores `beat.completion = { at, messageId?, unlocked, skipped, arcCompleted, lastFulfilledBefore }` (`completionRecord`): the message by index and, when it carries one, by Story Arc message id (the id the knowledge ledger uses, `lib/knowledge/message-ids.js`), and what reopening the beat has to undo. The id is only read, never given: the ledger relies on only the messages an update read carrying one (`followMessagesById`). With the tracker on, the extraction gave the message its id before its completions are applied. With the tracker off, or for a hidden message, the record names its message by index only.
+**A beat closes on uptake, not on occurrence (2026-12-03, ADR-0008 amendment).** The watcher's beat task asks for two verbatim quotes from two different messages: `event`, where the change happened, and `uptake`, a later message in which a character reacts to it. `findUptake` (`reply-watcher.js`) checks both against the story text and lets the claim through only when the uptake stands in a later message than the event, so a beat never closes on the message in which its change first appears; whether the later message really reacts stays the model's judgement. A line the event's message already holds is a repeat of it (the narrator often restates the player's line) and does not count as the uptake, and an event in a message from before the arc's beats were planned (`messageStart`, or `replannedAt` when later) closes nothing. To see both, the beat check reads the covered messages and the four story messages before them (`findWatchWindow`, `EARLIER_MESSAGES_FOR_BEATS`; hidden and rejected messages are passed over, an out-of-character message in between is printed but not counted); the prompt prints those under `== EARLIER MESSAGES ==`, last in `{{TASKS_CONTEXT}}`, and every other task still reads only the covered ones. Each beat is listed with its `intention` as the bar and its `flexibility` as "What may vary"; shown as "Required bar", a looser either/or in the flexibility had overridden the intention. Before the change one line was enough: a paperclip twitching on a rug, which no character noticed, closed an act's first milestone (Luther Arkwright chat, reply 33). Replayed on the tracker profile (`scripts/replay-watcher.mjs`), the old task closed that milestone on reply 33 in 20 of 28 samples and on two later asides in 3 of 5 and 6 of 10; the new one in none of 74 samples of those and three more replies without a real closing, while it closed one real closing and one written for the replay in 19 of 20, and recovered a missed one a reply later in 5 of 5. Run again on the shipped code, with the review’s additions (the repeat rule, the planned-at bound, out-of-character messages not counted): none of 70 samples over seven replies without a real closing, 20 of 20 on the two closings. Consequences: a beat the narrator starts closes one exchange later, a beat the player starts closes with the reply that reacts to it; the watcher prompt is 1.3 to 1.8 times as large; a missed closing is asked again while the event is among the six messages read. Limits: the rule does not help with a weak bar (an `or` branch that is literally met and reacted to still closes); `at` is the reply after which the beat was recognised, so editing or deleting the earlier message that held the event does not reopen it; a re-plan drops the record of a kept beat and the quotes with it. Revealed secrets still use one quote.
+
+**The completion record.** A completion with an `at` stores `beat.completion = { at, messageId?, unlocked, skipped, arcCompleted, lastFulfilledBefore, eventQuote?, uptakeQuote? }` (`completionRecord`): the reply after which the watcher recognised the beat, by index and, when it carries one, by Story Arc message id (the id the knowledge ledger uses, `lib/knowledge/message-ids.js`), and what reopening the beat has to undo. The id is only read, never given: the ledger relies on only the messages an update read carrying one (`followMessagesById`). With the tracker on, the extraction gave the message its id before its completions are applied. With the tracker off, or for a hidden message, the record names its message by index only.
 
 **Rollback.** Before 2026-11-04 a completed beat was never reopened: a swiped-away reply that completed a beat kept it completed. Now:
 
@@ -422,7 +435,7 @@ Multiple arcs can be active simultaneously. Tier owns an arc's shape, focus owns
 | `normal` | `episode.js`: full section (world facts, `CURRENT PRESSURE` of the one active beat, pacing rules, gated secrets, triggers, foreshadowing). Pacing-clock candidate | `milestone.js`: `=== ACT:`/`SAGA:` header, premise, up to three world facts, the current milestone's pressure under `STANDING PRESSURE (…)` (ADR-0010). No secrets, triggers or foreshadowing, no brake, no clock, no phase line |
 | `spotlight` | `spotlight.js` → the same full section, byte-identical; the arc **is** the pacing clock and is ordered first | `spotlight.js` → the milestone section with the current milestone's pressure under `BRING TO A HEAD:` + one trailer sentence, then gated secrets, triggers, foreshadowing; ordered first so budget trimming never drops it. No milestone is named as a target (ADR-0002) |
 
-Section order (`sectionRank`): spotlight first, then normal episodes, then everything else (normal acts and sagas, background, paused) — storage order within each group. The in-chat block is the same for every tier: `ARC PACING` names only the pacing clock; the recognition set (the BEAT CHECK with the tracker off, the extraction's `{{DEVELOPMENTS}}` with it on) is every `active` beat of every non-paused arc, which for an act or saga means every open milestone, not only the current one. The phase (`calculatePhase`) feeds the brake boundary, secret gating and the progress card on an episode (the stamps do not depend on it); on an act or saga it feeds secret gating (spotlight only) and the progress card (phase label and the "~N msgs to next phase" line) only — `calculatePhase` itself is tier-blind.
+Section order (`sectionRank`): spotlight first, then normal episodes, then everything else (normal acts and sagas, background, paused) — storage order within each group. The in-chat block is the same for every tier: `ARC PACING` names only the pacing clock; the recognition set (the BEAT CHECK with the tracker off, the extraction's `{{DEVELOPMENTS}}` with it on) is every `active` beat of every non-paused arc, which for an act or saga means every open milestone, not only the current one. The phase (`calculatePhase`) feeds the brake boundary, secret gating and the progress card on an episode (the stamps do not depend on it); on an act or saga it feeds secret gating and the progress card's phase label only, and follows the current milestone's planned phase with no message brake (see "Phase System").
 
 ### Milestones — order, the current one, and skipping
 

@@ -108,7 +108,7 @@ describe('buildPromptsContent — the template view', () => {
         }));
 
         assert.ok(html.includes('<code>{{LEDGER}}</code> is missing: what Story Arc fills in there never reaches the model.'), html);
-        assert.ok(html.includes('<code>{{TASKS_CONTEXT}}</code> is missing: open beats, secrets, and clue claims never reach the watcher.'), html);
+        assert.ok(html.includes('<code>{{TASKS_CONTEXT}}</code> is missing: open beats, secrets, clue claims and the earlier messages of the beat check never reach the watcher.'), html);
         assert.ok(html.includes('<code>{{MOOD}}</code> is not in this prompt\'s built-in text: Story Arc may not fill it in, and then the model gets it as written.'), html);
         assert.ok(html.includes('Fills 1 of 3 placeholders · 31 characters'), html);
     });

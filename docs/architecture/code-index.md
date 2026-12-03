@@ -1,7 +1,7 @@
 # Code Index
 
 - **Coverage:** `index.js`, `lib/`, `prompts/`, `tests/`, `style.css`, `manifest.json`
-- **Last Updated:** 2026-11-30
+- **Last Updated:** 2026-12-04
 
 File structure and module dependencies (updated for the 2026-11-30 lean rewrite; see `docs/plans/2026-11-30-rewrite-design.md`). For quick reference, see [AGENTS.md](../../AGENTS.md). For system design, see [architecture.md](./architecture.md).
 
@@ -414,8 +414,10 @@ StoryArc/
 │   │   │                       #   mergeCharacters, deleteCharacter, relation formatting
 │   │   ├── reply-watcher.js    # Process A — per-reply watcher (prompts/watch-reply.txt):
 │   │   │                       #   conditional watchAfterReply (present + StoryImage
-│   │   │                       #   record creation, quote-verified beats honoring
-│   │   │                       #   flexibility, quote-verified revealed secrets,
+│   │   │                       #   record creation, beats on uptake: two quotes, the
+│   │   │                       #   reaction in a later message (findUptake), read over
+│   │   │                       #   the covered and four earlier messages
+│   │   │                       #   (findWatchWindow); quote-verified revealed secrets,
 │   │   │                       #   conditional #87 planted clues, OOC-gated isRewrite),
 │   │   │                       #   rollBackWatcherFrom, watchAfterSwipe, watchAfterEdit,
 │   │   │                       #   rewatchMessage
@@ -586,7 +588,10 @@ StoryArc/
 │   ├── rebuild-knowledge-block.mjs # Diagnosis: the knowledge block the narrator got at
 │   │                           #   one message of a chat file, ledger cut back to then;
 │   │                           #   run with node --import ./tests/setup.js
-│   └── rename-characters.mjs   # Rename characters across a chat file (text, swipes,
+│   ├── replay-watcher.mjs      # Replay gate: the reply watcher's beat check on real
+│   │                           #   replies of chat files, through the running ST server
+│   │                           #   and the tracker profile; how often each beat closes
+│   ├── rename-characters.mjs   # Rename characters across a chat file (text, swipes,
 │                               #   extras, metadata, ledger) and its lorebooks; dry run
 │                               #   unless --commit, which backs up first
 ├── tests/

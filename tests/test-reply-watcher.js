@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chat, chat_metadata, extension_settings, ConnectionManagerRequestService } from './mocks/st-mocks.js';
 import {
-    applyWatchAnswer, buildWatchReplyVariables, findPrecedingOocUserMessage,
+    applyWatchAnswer, buildWatchReplyVariables, collectStoryTexts, findPrecedingOocUserMessage, findUptake, findWatchWindow,
     listRecognisableBeats, rollBackWatcherFrom, watchAfterEdit, watchAfterReply, watchAfterSwipe,
 } from '../lib/knowledge/reply-watcher.js';
 import { findQuoteInText } from '../lib/knowledge/ledger-ops.js';
@@ -92,7 +92,7 @@ describe('buildWatchReplyVariables — conditional tasks', () => {
         assert.equal(vars.TASKS_INSTRUCTIONS.includes('"isRewrite"'), false);
     });
 
-    it('includes flexibility (Required bar) alongside open beat intentions', () => {
+    it('shows the fulfillment as the bar and the flexibility as what may vary, and asks for two quotes', () => {
         const arc = makeAct();
         const vars = buildWatchReplyVariables({
             ledger: { characters: [] },
@@ -102,9 +102,53 @@ describe('buildWatchReplyVariables — conditional tasks', () => {
             recognisableArcs: listRecognisableBeats([arc]),
             tasks: { present: true, fulfilled: true },
         });
-        assert.ok(vars.TASKS_CONTEXT.includes('Ellie has removed her power bracers off-site in front of a witness.'));
-        assert.ok(vars.TASKS_CONTEXT.includes('Required bar: Must involve the bracers actually coming off outside school'));
-        assert.ok(vars.TASKS_INSTRUCTIONS.includes('"quote"'));
+        assert.ok(vars.TASKS_CONTEXT.includes('  - [act00001:bracers_off] Ellie has removed her power bracers off-site in front of a witness.\n'
+            + '    What may vary: Must involve the bracers actually coming off outside school; mere talk or a locker apology does not count.'), vars.TASKS_CONTEXT);
+        assert.equal(vars.TASKS_CONTEXT.includes('Required bar'), false);
+        assert.ok(vars.TASKS_INSTRUCTIONS.includes('"fulfilled": [{ "id": "arcShortId:beatId", "event": "exact verbatim substring", "uptake": "exact verbatim substring from a later message" }]'));
+        assert.ok(vars.TASKS_INSTRUCTIONS.includes('a LATER message in which a character reacts to it'));
+        assert.equal(vars.TASKS_INSTRUCTIONS.includes('"quote"'), false, 'no single-quote shape is left for beats');
+        assert.equal(vars.TASKS_CONTEXT.includes('EARLIER MESSAGES'), false, 'nothing stands before the covered window here');
+    });
+
+    it('puts the earlier messages of the beat check last in the context, hidden ones left out', () => {
+        const messages = [
+            { is_user: false, name: 'Narrator', mes: 'The ring lands on the table.' },
+            { is_user: false, name: 'Narrator', mes: 'A summary nobody sees.', is_system: true },
+            { is_user: true, name: 'Ellie', mes: 'I pick it up.' },
+            { is_user: true, name: 'Ellie', mes: 'I ask what it is.' },
+            { is_user: false, name: 'Narrator', mes: 'He tells her.' },
+        ];
+        const vars = buildWatchReplyVariables({
+            ledger: { characters: [] },
+            chatMessages: messages,
+            fromIndex: 3,
+            beatCheckFrom: 0,
+            messageIndex: 4,
+            recognisableArcs: listRecognisableBeats([makeAct()]),
+            tasks: { present: true, fulfilled: true },
+        });
+        assert.ok(vars.TASKS_CONTEXT.endsWith('== EARLIER MESSAGES (for the beat check only; every other task reads COVERED MESSAGES) ==\n'
+            + '[#0] Narrator:\nThe ring lands on the table.\n\n'
+            + '[#2] Ellie:\nI pick it up.\n\n'), vars.TASKS_CONTEXT);
+        assert.equal(vars.MESSAGES, '[#3] Ellie:\nI ask what it is.\n\n[#4] Narrator:\nHe tells her.');
+    });
+
+    it('adds no earlier messages when the call checks no beat', () => {
+        const messages = [
+            { is_user: false, name: 'Narrator', mes: 'The ring lands on the table.' },
+            { is_user: true, name: 'Ellie', mes: 'I ask what it is.' },
+            { is_user: false, name: 'Narrator', mes: 'He tells her.' },
+        ];
+        const vars = buildWatchReplyVariables({
+            ledger: { characters: [] },
+            chatMessages: messages,
+            fromIndex: 1,
+            beatCheckFrom: 0,
+            messageIndex: 2,
+            tasks: { present: true, fulfilled: false },
+        });
+        assert.equal(vars.TASKS_CONTEXT, '');
     });
 
     it('detects preceding OOC user messages for C4 rewrite check only when present', () => {
@@ -163,37 +207,128 @@ describe('applyWatchAnswer — quote verification, presence, clues, secrets', ()
         assert.equal(ledger.meetings.length, 1);
     });
 
-    it('rejects a beat fulfillment whose quote is NOT in the message text and accepts one whose quote IS', async () => {
+    /** Three messages: the bracers come off, Noor reacts in the player's turn, the story goes on. */
+    const UPTAKE_CHAT = [
+        { is_user: false, name: 'Narrator', mes: 'Ellie unclasped both bracers in the warehouse and dropped them on the crate.', extra: { story_arc_message_id: 'm0' } },
+        { is_user: true, name: 'Noor', mes: 'Noor stares at the bare wrists. "You took them off. Out here?"', extra: { story_arc_message_id: 'm1' } },
+        { is_user: false, name: 'Narrator', mes: 'Rain drums on the roof of the warehouse while the two of them wait.', extra: { story_arc_message_id: 'm2' } },
+    ];
+
+    /** Apply one fulfilled claim for the act's only milestone after reply 2 of UPTAKE_CHAT. */
+    async function claimBracersOff(arc, claim) {
+        return applyWatchAnswer({
+            ledger: chat_metadata.story_arc.knowledge,
+            activeArcs: [arc],
+            answer: { fulfilled: [{ id: 'act00001:bracers_off', ...claim }] },
+            messageIndex: 2,
+            beatCheckTexts: collectStoryTexts(chat, 0, 2),
+            tasks: { fulfilled: true },
+        });
+    }
+
+    it('closes a beat on the event and a reaction to it in a later message, and keeps both quotes', async () => {
         const arc = makeAct();
-        const prose = 'Ellie unclasped both bracers in the warehouse and dropped them on the crate while Noor watched.';
-        setupChat([{ is_user: false, name: 'Narrator', mes: prose, extra: { story_arc_message_id: 'm0' } }], [arc]);
-        const ledger = chat_metadata.story_arc.knowledge;
+        setupChat(UPTAKE_CHAT, [arc]);
 
-        // Hallucinated quote rejected
-        const rejected = await applyWatchAnswer({
-            ledger,
-            activeArcs: [arc],
-            answer: { fulfilled: [{ id: 'act00001:bracers_off', quote: 'She apologized softly by the school lockers.' }] },
-            messageIndex: 0,
-            coveredText: prose,
-            tasks: { fulfilled: true },
+        const accepted = await claimBracersOff(arc, {
+            event: 'Ellie unclasped both bracers in the warehouse',
+            uptake: 'You took them off. Out here?',
         });
-        assert.equal(rejected.beatsChanged, false);
-        assert.equal(arc.beats[0].status, 'active');
 
-        // Verbatim quote accepted -> act marks readyToClose (not silently closed)
-        const accepted = await applyWatchAnswer({
-            ledger,
-            activeArcs: [arc],
-            answer: { fulfilled: [{ id: 'act00001:bracers_off', quote: 'Ellie unclasped both bracers in the warehouse' }] },
-            messageIndex: 0,
-            coveredText: prose,
-            tasks: { fulfilled: true },
-        });
         assert.equal(accepted.beatsChanged, true);
         assert.equal(arc.beats[0].status, 'completed');
+        // An act is never closed silently: it waits for the player.
         assert.equal(arc.status, 'active');
         assert.equal(arc.readyToClose, true);
+        assert.deepEqual(arc.beats[0].completion, {
+            at: 2,
+            messageId: 'm2',
+            unlocked: [],
+            skipped: [],
+            arcCompleted: false,
+            arcReadyToClose: true,
+            lastFulfilledBefore: 0,
+            eventQuote: 'Ellie unclasped both bracers in the warehouse',
+            uptakeQuote: 'You took them off. Out here?',
+        });
+    });
+
+    it('leaves a beat open when both quotes stand in one message: a line alone closes nothing', async () => {
+        const arc = makeAct();
+        setupChat(UPTAKE_CHAT, [arc]);
+
+        const rejected = await claimBracersOff(arc, {
+            event: 'Ellie unclasped both bracers in the warehouse',
+            uptake: 'dropped them on the crate',
+        });
+
+        assert.equal(rejected.beatsChanged, false);
+        assert.equal(arc.beats[0].status, 'active');
+        assert.equal(arc.beats[0].completion, undefined);
+    });
+
+    it('leaves a beat open when the reaction stands in an earlier message than the event', async () => {
+        const arc = makeAct();
+        setupChat(UPTAKE_CHAT, [arc]);
+
+        const rejected = await claimBracersOff(arc, {
+            event: 'You took them off. Out here?',
+            uptake: 'Ellie unclasped both bracers in the warehouse',
+        });
+
+        assert.equal(rejected.beatsChanged, false);
+        assert.equal(arc.beats[0].status, 'active');
+    });
+
+    it('leaves a beat open on a quote the story does not hold, and on the old single quote', async () => {
+        const arc = makeAct();
+        setupChat(UPTAKE_CHAT, [arc]);
+
+        const invented = await claimBracersOff(arc, {
+            event: 'Ellie unclasped both bracers in the warehouse',
+            uptake: 'She apologized softly by the school lockers.',
+        });
+        const singleQuote = await claimBracersOff(arc, { quote: 'Ellie unclasped both bracers in the warehouse' });
+
+        assert.equal(invented.beatsChanged, false);
+        assert.equal(singleQuote.beatsChanged, false);
+        assert.equal(arc.beats[0].status, 'active');
+    });
+
+    it('leaves a beat open when the event stands in a message from before the arc was planned or re-planned', async () => {
+        // The bracers come off in message 0; the reaction is in message 1.
+        const plannedAfterTheEvent = { ...makeAct(), messageStart: 1 };
+        setupChat(UPTAKE_CHAT, [plannedAfterTheEvent]);
+        const beforeThePlan = await claimBracersOff(plannedAfterTheEvent, {
+            event: 'Ellie unclasped both bracers in the warehouse',
+            uptake: 'You took them off. Out here?',
+        });
+        assert.equal(beforeThePlan.beatsChanged, false);
+        assert.equal(plannedAfterTheEvent.beats[0].status, 'active');
+
+        const replannedAfterTheEvent = { ...makeAct(), messageStart: 0, replannedAt: 1 };
+        setupChat(UPTAKE_CHAT, [replannedAfterTheEvent]);
+        const beforeTheReplan = await claimBracersOff(replannedAfterTheEvent, {
+            event: 'Ellie unclasped both bracers in the warehouse',
+            uptake: 'You took them off. Out here?',
+        });
+        assert.equal(beforeTheReplan.beatsChanged, false);
+        assert.equal(replannedAfterTheEvent.beats[0].status, 'active');
+    });
+
+    it('does not count an out-of-character message as the reaction', async () => {
+        const arc = makeAct();
+        const oocChat = structuredClone(UPTAKE_CHAT);
+        oocChat[1].mes = '[OOC: You took them off. Out here? That was not the plan.]';
+        setupChat(oocChat, [arc]);
+
+        const rejected = await claimBracersOff(arc, {
+            event: 'Ellie unclasped both bracers in the warehouse',
+            uptake: 'You took them off. Out here?',
+        });
+
+        assert.equal(rejected.beatsChanged, false);
+        assert.equal(arc.beats[0].status, 'active');
     });
 
     it('records quote-verified revealed secrets, planted clues, and fired triggers (rejecting unquoted claims)', async () => {
@@ -346,5 +481,166 @@ describe('watchAfterReply, rollBackWatcherFrom, watchAfterSwipe, watchAfterEdit'
         assert.equal(ledger.characters[0].details.role, undefined, 'auto detail at >= firstGoneIndex rolled back');
         assert.equal(ledger.characters[0].details.hair.length, 1, 'auto entry rolled back while user lock stayed');
         assert.equal(ledger.characters[0].details.hair[0].by, 'user');
+    });
+});
+
+describe('findWatchWindow — what one watcher call reads', () => {
+    /** Index 4 is hidden; the reply is at 8, the player's turn before it at 7. */
+    const messages = [
+        { is_user: false, mes: 'reply 0' },
+        { is_user: true, mes: 'turn 1' },
+        { is_user: false, mes: 'reply 2' },
+        { is_user: true, mes: 'turn 3' },
+        { is_user: false, mes: 'a hidden summary', is_system: true },
+        { is_user: false, mes: 'reply 5' },
+        { is_user: true, mes: 'turn 6' },
+        { is_user: true, mes: 'turn 7' },
+        { is_user: false, mes: 'reply 8' },
+    ];
+
+    it('does not count an out-of-character message among the four: a talk out of character keeps the change in view', () => {
+        const withOocTalk = [
+            { is_user: true, mes: 'turn 0' },
+            { is_user: false, mes: 'reply 1, the change' },
+            { is_user: true, mes: 'turn 2' },
+            { is_user: false, mes: 'reply 3' },
+            { is_user: true, mes: '[OOC: stop, why did he do that?]' },
+            { is_user: false, mes: '[OOC: You are right, here is what went wrong.]' },
+            { is_user: true, mes: '(OOC: fine, go on)' },
+            { is_user: false, mes: 'reply 7' },
+            { is_user: true, mes: 'turn 8' },
+            { is_user: false, mes: 'reply 9' },
+        ];
+        // Covered: 8 and 9. Story messages before them: 7, 3, 2 and 1; the three out-of-character ones lie in between.
+        assert.deepEqual(findWatchWindow(withOocTalk, 9, null, true), { coveredFrom: 8, beatCheckFrom: 1 });
+    });
+
+    it('covers the player\'s turn and the reply, and gives the beat check the four story messages before them', () => {
+        // Shown before 7: 6, 5, 3 and 2 — the hidden 4 is not counted.
+        assert.deepEqual(findWatchWindow(messages, 8, null, true), { coveredFrom: 7, beatCheckFrom: 2 });
+    });
+
+    it('reads nothing earlier when the call checks no beat', () => {
+        assert.deepEqual(findWatchWindow(messages, 8, null, false), { coveredFrom: 7, beatCheckFrom: 7 });
+    });
+
+    it('stops at the start of the chat', () => {
+        assert.deepEqual(findWatchWindow(messages, 2, null, true), { coveredFrom: 1, beatCheckFrom: 0 });
+    });
+});
+
+describe('findUptake — the two quotes of a fulfilled beat', () => {
+    const storyTexts = [
+        { index: 4, text: 'Martin lays the fused steel ring on the table between them.' },
+        { index: 5, text: '"That was my watch," Lucy says and picks the ring up.' },
+        { index: 6, text: '"That was my watch," Lucy says again. Martin nods slowly at her.' },
+    ];
+
+    it('names the message of the event and the later message of the reaction', () => {
+        assert.deepEqual(
+            findUptake('lays the fused steel ring on the table', 'Lucy says and picks the ring up', storyTexts),
+            { eventAt: 4, uptakeAt: 5 },
+        );
+    });
+
+    it('finds nothing when both quotes stand in the same message', () => {
+        assert.equal(findUptake('Lucy says again', 'Martin nods slowly at her', storyTexts), null);
+    });
+
+    it('finds nothing when the reaction stands before the event', () => {
+        assert.equal(findUptake('Lucy says and picks the ring up', 'lays the fused steel ring on the table', storyTexts), null);
+    });
+
+    it('finds nothing for a quote the texts do not hold, or with no texts at all', () => {
+        assert.equal(findUptake('lays the fused steel ring on the table', 'She never said this line anywhere', storyTexts), null);
+        assert.equal(findUptake('lays the fused steel ring on the table', 'Lucy says and picks the ring up', []), null);
+    });
+
+    it('finds nothing when one line serves as both quotes: the narrator repeating the player is no reaction', () => {
+        // "That was my watch" stands in 5 and again in 6.
+        assert.equal(findUptake('"That was my watch," Lucy says', '"That was my watch," Lucy says', storyTexts), null);
+    });
+
+    it('finds nothing when the reaction\'s words already stand in the event\'s message', () => {
+        // The event counts at 5, the first message that holds it; "That was my watch" is in 5 too.
+        assert.equal(findUptake('Lucy says and picks the ring up', 'That was my watch', storyTexts), null);
+    });
+
+    it('takes a repeated line at its first message as the event and at its last as the reaction', () => {
+        // "That was my watch" stands in 5 and 6.
+        assert.deepEqual(findUptake('"That was my watch," Lucy says', 'Martin nods slowly at her', storyTexts), { eventAt: 5, uptakeAt: 6 });
+        assert.deepEqual(findUptake('lays the fused steel ring on the table', '"That was my watch," Lucy says', storyTexts), { eventAt: 4, uptakeAt: 6 });
+    });
+});
+
+describe('watchAfterReply — a beat closes on uptake', () => {
+    beforeEach(() => {
+        clearTemplateCache();
+        extension_settings.story_arc = { enabled: true, defaultConnectionProfile: 'p1', knowledgeTracker: { enabled: true } };
+        globalThis.fetch = async () => new Response(WATCH_TEMPLATE);
+    });
+
+    afterEach(() => {
+        globalThis.fetch = originalFetch;
+        ConnectionManagerRequestService.sendRequest = originalSendRequest;
+        delete extension_settings.story_arc;
+        delete chat_metadata.story_arc;
+        chat.length = 0;
+        clearTemplateCache();
+    });
+
+    function bracerChat() {
+        return [
+            { is_user: true, name: 'Ellie', mes: 'I follow Noor into the warehouse.' },
+            { is_user: false, name: 'Narrator', mes: 'Ellie unclasped both bracers in the warehouse and dropped them on the crate.' },
+            { is_user: true, name: 'Ellie', mes: 'I rub my bare wrists and grin at Noor. "No limiter. Watch this."' },
+            { is_user: false, name: 'Narrator', mes: 'Noor takes a step back from the crackling air around Ellie.' },
+        ];
+    }
+
+    /** Answer the next watcher call with `answer` and keep the prompt it was sent. */
+    function answerWith(answer) {
+        const sent = { prompt: '' };
+        ConnectionManagerRequestService.sendRequest = async (_profileId, messages) => {
+            sent.prompt = messages[0].content;
+            const text = JSON.stringify(answer);
+            return () => (async function* () { yield { text }; })();
+        };
+        return sent;
+    }
+
+    it('sends the earlier messages, and closes the beat on a change one reply back that the player took up', async () => {
+        const arc = makeAct();
+        setupChat(bracerChat(), [arc]);
+        const sent = answerWith({
+            present: ['c_ellie'],
+            fulfilled: [{ id: 'act00001:bracers_off', event: 'Ellie unclasped both bracers in the warehouse', uptake: 'I rub my bare wrists and grin at Noor' }],
+        });
+
+        const result = await watchAfterReply(3);
+
+        const earlierAt = sent.prompt.indexOf('== EARLIER MESSAGES (for the beat check only; every other task reads COVERED MESSAGES) ==\n[#0] Ellie:');
+        const coveredAt = sent.prompt.indexOf('== COVERED MESSAGES ==\n[#2] Ellie:');
+        assert.ok(earlierAt > 0 && coveredAt > earlierAt, sent.prompt);
+        assert.ok(sent.prompt.slice(earlierAt, coveredAt).includes('[#1] Narrator:\nEllie unclasped both bracers'));
+        assert.equal(result.beatsChanged, true);
+        assert.equal(arc.beats[0].status, 'completed');
+        assert.equal(arc.beats[0].completion.at, 3);
+        assert.equal(arc.beats[0].completion.eventQuote, 'Ellie unclasped both bracers in the warehouse');
+        assert.equal(arc.beats[0].completion.uptakeQuote, 'I rub my bare wrists and grin at Noor');
+    });
+
+    it('leaves the beat open when the change and the reaction are both claimed from the reply just written', async () => {
+        const arc = makeAct();
+        setupChat(bracerChat().slice(0, 2), [arc]);
+        answerWith({
+            present: ['c_ellie'],
+            fulfilled: [{ id: 'act00001:bracers_off', event: 'Ellie unclasped both bracers in the warehouse', uptake: 'dropped them on the crate' }],
+        });
+
+        const result = await watchAfterReply(1);
+
+        assert.equal(result.beatsChanged, false);
+        assert.equal(arc.beats[0].status, 'active');
     });
 });

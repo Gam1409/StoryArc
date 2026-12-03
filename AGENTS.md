@@ -102,6 +102,7 @@ StoryArc/
 ├── scripts/
 │   ├── rebuild-knowledge-block.mjs # The knowledge block the narrator got at one message
 │   ├── ledger-at-message.mjs   # The ledger of a chat file cut back to one message
+│   ├── replay-watcher.mjs      # Replay the reply watcher's beat check on real replies (the replay gate)
 │   └── rename-characters.mjs   # Rename characters across a chat file and its lorebooks
 ├── tests/
 │   ├── run.sh                  # Node.js test runner

@@ -30,3 +30,23 @@ It also gets the latest message before its window that is not hidden, labelled a
 ## Amendment 2026-11-30: legacy in-prompt BEAT CHECK retired; watcher is the sole recognition path
 
 In the lean rewrite (`docs/plans/2026-11-30-rewrite-design.md`), the legacy in-prompt `BEAT CHECK` fallback (asking the narrator to emit `[ARC_SIGNAL:...:COMPLETE]`) was removed entirely. The narrator never sees beat fulfillments under any setting. Automatic beat recognition runs exclusively through the per-reply watcher (`lib/knowledge/reply-watcher.js`, gated by `autoTrack`), which also receives each beat's `flexibility` bar and requires a verbatim quote verified against the reply text. Automatic `OVERRULED` ruling extraction was also retired; OOC user messages are instead collected deterministically on re-plan.
+
+## Amendment 2026-12-03: a beat closes on uptake, not on occurrence
+
+The watcher asked whether a beat's bar was met in the reply it had just read, and proved it with one quote. One line was enough. In the Luther Arkwright chat an act's first milestone ("an unmistakable anomaly has been laid bare between them, ending the pretense of ordinary coincidence") closed at reply 33 on a clause of narration: a paperclip twitching on the rug, the echo of a clue planted earlier, which no character noticed. The scene went on untouched for 15 messages. The owner's ruling: "it does not matter if the model 'wrote' something that might close it - if the characters do not notice, its the same as it being not disclosed - because the beat should change/influence the story going forward."
+
+So the watcher now reports a fulfilled beat with two quotes from two different messages: the event, and a later message in which a character reacts to it (the uptake). The code checks both quotes against the story text and that the uptake stands in a later message than the event, so a beat can never close on the message in which its change first appears. A line the event's message already holds is a repeat of it, not a reaction (the narrator often restates the player's line), and an event from before the arc's beats were planned closes nothing. To see both, the beat check reads the four story messages before the covered ones as well. The fulfillment is the bar; the flexibility is shown as what may vary, because shown as "Required bar" its looser either/or had overridden the fulfillment. A completion keeps the two quotes, and the Arc Manager shows them.
+
+This is the third change aimed at the same failure, after the process-milestone rule of November and the one-bar rule with its quote check in the 2026-11-30 rewrite. Each of the earlier ones sharpened the wording of the bar, and each time one sentence still closed a milestone. The question was wrong, not the wording: the watcher was asked whether something occurred, at the one reply where nobody can have reacted to it yet. Whether the player's character noticed is decided in the player's next message.
+
+A replay on the tracker profile came before the code (`scripts/replay-watcher.mjs`). The old task closed the milestone on reply 33 in 20 of 28 samples, and on two later asides nobody noticed in 3 of 5 and 6 of 10. The new one closed it in none of 74 samples over six replies without a real closing, closed one real closing and one written for the replay in 19 of 20, and recovered a missed closing one reply later in 5 of 5.
+
+### Considered options
+
+- Tighter wording alone ("only if the characters noticed"): one more wording fix, and the window would still end at the reply with the event.
+- A parked claim that a later reply confirms: the same rule with state to carry and to roll back. Asking afresh over six messages needs none, and a real change keeps showing reactions, so a missed closing is asked again.
+- Judging milestones in the settled-text batch every ten messages: up to ten messages late, and the old pressure keeps pressing meanwhile.
+
+### Consequences
+
+A beat the narrator starts closes one exchange later; a beat the player starts closes with the reply that reacts to it. The watcher prompt is 1.3 to 1.8 times as large. The rule does not help with a weak bar: an `or` branch that is literally met and reacted to still closes, which stays the planner's and the plan check's job. A completion's `at` is the reply after which the beat was recognised, so editing or deleting the earlier message that held the event does not reopen it. Revealed secrets still take one quote; the same rule for them waits for a case and a replay of its own. "Every fulfillment is one on-screen moment" stays the planner's rule.

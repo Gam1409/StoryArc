@@ -352,6 +352,31 @@ describe('buildArcDetail — the plan behind the Reveal switch', () => {
         assert.ok(html.includes('&lt;b&gt;odd&lt;/b&gt;'));
     });
 
+    it('shows why a recognised beat closed: the two quotes and the message, inside the plan', () => {
+        const arc = makeAct();
+        arc.beats[0].completion = {
+            at: 2051, unlocked: [], skipped: [], arcCompleted: false, lastFulfilledBefore: 2000,
+            eventQuote: 'A brick went through the <granary> window', uptakeQuote: 'Voss shouted for the guard & ran',
+        };
+        const html = buildArcDetail(arc, { activeArcs: [], pendingMarks: [], view: view() });
+        const firstBeat = html.split('data-beat-li="m1"')[1].split('</li>')[0];
+
+        assert.ok(firstBeat.includes('<div><dt>Closed at #2,051</dt><dd data-f="closed-by">“A brick went through the &lt;granary&gt; window” '
+            + '<span class="muted">then, in a later message:</span> “Voss shouted for the guard &amp; ran”</dd></div>'), firstBeat);
+        // The row sits in the plan-only list, after the fulfillment.
+        assert.match(firstBeat, /<dl class="am-beat-text am-plan-only">[\s\S]*Fulfilled when[\s\S]*Closed at #2,051[\s\S]*<\/dl>/);
+    });
+
+    it('shows no such row for an open beat, a beat closed by hand, or a record without quotes', () => {
+        const arc = makeAct();
+        arc.beats[0].completion = { byHand: true, skipped: [] };
+        arc.beats[1].completion = { at: 2051, unlocked: [], skipped: [], arcCompleted: false, eventQuote: 'left over from a reopened beat', uptakeQuote: 'and its reaction' };
+        arc.beats[2] = { ...arc.beats[2], status: 'completed', completion: { at: 2060, unlocked: [], skipped: [], arcCompleted: false } };
+        const html = buildArcDetail(arc, { activeArcs: [], pendingMarks: [], view: view() });
+
+        assert.equal(html.includes('Closed at'), false);
+    });
+
     it('a revealed arc starts shown', () => {
         const revealedView = { ...view(), revealed: new Set(['act-1']) };
         assert.ok(buildArcDetail(makeAct(), { activeArcs: [], pendingMarks: [], view: revealedView }).startsWith('<div class="am-detail is-revealed"'));

@@ -121,8 +121,12 @@ The face of a beat used only for recognition: the one on-screen moment at which 
 _Avoid_: intention, completion condition, outcome
 
 **Recognition**:
-The report that the story has already fulfilled a beat, made by the per-reply watcher (`lib/knowledge/reply-watcher.js`, gated by `autoTrack`) with a verbatim quote checked against the reply and honoring each beat's `flexibility` bar. The narrator never sees fulfillments. The only automatic way a beat completes; a completion is reopened when the message it happened in is deleted, swiped or edited.
+The report that the story has already fulfilled a beat, made by the per-reply watcher (`lib/knowledge/reply-watcher.js`, gated by `autoTrack`). A beat is recognised on **uptake**, with two verbatim quotes checked in code; the fulfillment is the bar, the beat's `flexibility` only says what may vary. The narrator never sees fulfillments. The only automatic way a beat completes; a completion is reopened when the reply it was recognised after is deleted, swiped or edited.
 _Avoid_: signal, tracking, advancement
+
+**Uptake**:
+A character's reaction to a beat's change, in a later message than the change itself: someone speaks about it, answers it or does something different because of it. A beat closes on uptake, not on occurrence: a line no character reacts to closes nothing, however well it matches the fulfillment (Stefan, 2026-12-03: "the beat should change/influence the story going forward"). The reply watcher quotes both, the **event** and the uptake, and the completion keeps the two quotes.
+_Avoid_: confirmation, follow-up, acknowledgement
 
 ### Story state
 
