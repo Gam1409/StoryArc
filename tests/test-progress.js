@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isStalled, renderProgressDisplay, updateProgress } from '../lib/ui/progress.js';
-import { chat, chat_metadata } from './mocks/st-mocks.js';
+import { buildReplanNotice, closeReplanNotices, isStalled, pruneReplanNotices, renderProgressDisplay, syncReplanNotices, updateProgress } from '../lib/ui/progress.js';
+import { chat, chat_metadata, extension_settings } from './mocks/st-mocks.js';
 
 /**
  * An episode starting at chat index 0 with estimatedLength 20 and four
@@ -205,5 +205,187 @@ describe('updateProgress — a row that cannot be built', () => {
         assert.match(writes[0], /<p class="story-arc-progress-error" role="alert">.*The arcs could not be shown\./);
         assert.equal(errors.length, 1);
         assert.equal(errors[0][0], '[Story Arc] Failed to update progress display:');
+    });
+});
+
+describe('buildReplanNotice — persistent re-plan notification', () => {
+    it('returns null for healthy, paused, background, ignored, or completed arcs', () => {
+        const healthy = episode(0, { lastFulfilledAt: 5 });
+        assert.equal(buildReplanNotice(healthy, 10), null);
+
+        const paused = episode(0, { focus: 'paused', pausedAt: 5 });
+        assert.equal(buildReplanNotice(paused, 200), null);
+
+        const background = episode(0, { focus: 'background' });
+        assert.equal(buildReplanNotice(background, 200), null);
+
+        const ignored = episode(0, { stallIgnoredFrom: 0 });
+        assert.equal(buildReplanNotice(ignored, 200), null);
+
+        const completed = episode(0, { status: 'completed' });
+        assert.equal(buildReplanNotice(completed, 200), null);
+    });
+
+    it('builds a stall notice for an overdue episode or act with escaped title', () => {
+        const act = {
+            id: 'act-1', title: 'The <Science> & Will', tier: 'act', focus: 'normal', status: 'active',
+            messageStart: 8, lastFulfilledAt: 215, estimatedLength: 90,
+            beats: Array.from({ length: 5 }, (_, i) => ({ id: `m${i}`, status: 'active', optional: false })),
+        };
+        const notice = buildReplanNotice(act, 292);
+
+        assert.equal(notice.reason, 'stall');
+        assert.equal(notice.key, 'stall:215');
+        assert.ok(notice.html.includes('\u201cThe &lt;Science&gt; &amp; Will\u201d needs re-planning (no milestone in 76 messages).'));
+        assert.ok(notice.html.includes('Open Re-plan'));
+        assert.ok(!notice.html.includes('<Science>'));
+    });
+
+    it('prefers readyToClose over rulings, and rulings over stall', () => {
+        const arc = {
+            id: 'a1', title: 'Test Arc', tier: 'act', focus: 'normal', status: 'active',
+            messageStart: 0, lastFulfilledAt: 50, estimatedLength: 20,
+            beats: [{ id: 'm1', status: 'active', optional: false }],
+            secrets: [{ id: 's1', disclosed: false }],
+            rulings: [{ id: 'r1', text: 'No noir', at: 60 }],
+            readyToClose: true,
+        };
+        const readyNotice = buildReplanNotice(arc, 200);
+        assert.equal(readyNotice.reason, 'readyToClose');
+        assert.equal(readyNotice.key, 'readyToClose:50');
+        assert.ok(readyNotice.html.includes('(1 undisclosed secret)'));
+
+        const rulingNotice = buildReplanNotice({ ...arc, readyToClose: false }, 200);
+        assert.equal(rulingNotice.reason, 'ruling');
+        assert.equal(rulingNotice.key, 'ruling:r1:1');
+        assert.ok(rulingNotice.html.includes('you overruled the plan'));
+    });
+});
+
+describe('syncReplanNotices — toast lifecycle and deduplication', () => {
+    function withMockToastr(fn) {
+        const shown = [];
+        const cleared = [];
+        extension_settings.story_arc = { enabled: true };
+        globalThis.toastr = {
+            info(html, title, opts) {
+                const token = { html, title, opts };
+                shown.push(token);
+                return token;
+            },
+            clear(token) {
+                cleared.push(token);
+            },
+        };
+        return Promise.resolve()
+            .then(() => fn({ shown, cleared }))
+            .finally(() => {
+                closeReplanNotices();
+                delete globalThis.toastr;
+                delete extension_settings.story_arc;
+                delete chat_metadata.story_arc;
+                chat.length = 0;
+            });
+    }
+
+    it('shows one persistent toast per stall cycle in a session, opens Re-plan on click, and reminds again after chat reload', async () => {
+        await withMockToastr(({ shown, cleared }) => {
+            const arc = episode(0, { id: 'ep-stall', title: 'Stalled Arc', messageStart: 0, lastFulfilledAt: 0 });
+            chat_metadata.story_arc = { version: 1, arcs: [arc] };
+            for (let i = 0; i < 30; i++) chat.push({ mes: `m${i}` });
+
+            const opened = [];
+            syncReplanNotices(arcId => { opened.push(arcId); });
+
+            assert.equal(shown.length, 1);
+            assert.equal(shown[0].title, 'Story Arc');
+            assert.equal(shown[0].opts.timeOut, 0);
+            assert.equal(shown[0].opts.extendedTimeOut, 0);
+            assert.equal(shown[0].opts.closeButton, true);
+            assert.equal(shown[0].opts.escapeHtml, false);
+
+            // Next reply in the same session: same stall key -> no duplicate toast
+            chat.push({ mes: 'm30' });
+            syncReplanNotices(arcId => { opened.push(arcId); });
+            assert.equal(shown.length, 1);
+
+            // Clicking the close button (×) does NOT open Re-plan
+            let stopped = false;
+            const closeEvent = {
+                stopPropagation() { stopped = true; },
+                target: { closest(sel) { return sel === '.toast-close-button' ? {} : null; } },
+            };
+            shown[0].opts.onCloseClick(closeEvent);
+            shown[0].opts.onclick(closeEvent);
+            assert.equal(stopped, true);
+            assert.deepEqual(opened, []);
+
+            // Clicking the toast body opens the Re-plan wizard for that arc
+            shown[0].opts.onclick({ target: { closest() { return null; } } });
+            assert.deepEqual(opened, ['ep-stall']);
+
+            // Clicking while Story Arc is disabled does nothing
+            extension_settings.story_arc.enabled = false;
+            shown[0].opts.onclick({ target: { closest() { return null; } } });
+            assert.deepEqual(opened, ['ep-stall']);
+            extension_settings.story_arc.enabled = true;
+
+            // A beat lands later and then stalls again -> new key notifies once more
+            arc.lastFulfilledAt = 30;
+            for (let i = 31; i < 60; i++) chat.push({ mes: `m${i}` });
+            syncReplanNotices(arcId => { opened.push(arcId); });
+            assert.equal(shown.length, 2);
+
+            // closeReplanNotices (chat change / reload) clears toast & session memory -> reminds again if still stalled
+            closeReplanNotices();
+            assert.equal(cleared.length, 1);
+            assert.equal(cleared[0], shown[1]);
+
+            syncReplanNotices(arcId => { opened.push(arcId); });
+            assert.equal(shown.length, 3);
+        });
+    });
+
+    it('prunes an open toast when the arc is resolved and updateProgress runs', async () => {
+        await withMockToastr(({ shown, cleared }) => {
+            const arc = episode(0, { id: 'ep-prune', title: 'Pruned Arc', messageStart: 0, lastFulfilledAt: 0 });
+            chat_metadata.story_arc = { version: 1, arcs: [arc] };
+            for (let i = 0; i < 30; i++) chat.push({ mes: `m${i}` });
+
+            syncReplanNotices(() => {});
+            assert.equal(shown.length, 1);
+
+            // Player ignores the stall and updateProgress refreshes
+            arc.stallIgnoredFrom = 0;
+            globalThis.$ = () => ({ length: 1, html() { return this; } });
+            try {
+                updateProgress();
+            } finally {
+                delete globalThis.$;
+            }
+            assert.equal(cleared.length, 1);
+            assert.equal(cleared[0], shown[0]);
+        });
+    });
+
+    it('pruneReplanNotices resets session memory on rollback so re-stalling notifies again', async () => {
+        await withMockToastr(({ shown, cleared }) => {
+            const arc = episode(0, { id: 'ep-rollback', title: 'Rollback Arc', messageStart: 0, lastFulfilledAt: 0 });
+            chat_metadata.story_arc = { version: 1, arcs: [arc] };
+            for (let i = 0; i < 30; i++) chat.push({ mes: `m${i}` });
+
+            syncReplanNotices(() => {});
+            assert.equal(shown.length, 1);
+
+            // User deletes messages back below the stall threshold (allowance = 15)
+            chat.length = 10;
+            pruneReplanNotices();
+            assert.equal(cleared.length, 1);
+
+            // Chat later grows past the threshold again -> notifies once more
+            for (let i = 10; i < 30; i++) chat.push({ mes: `m${i}` });
+            syncReplanNotices(() => {});
+            assert.equal(shown.length, 2);
+        });
     });
 });

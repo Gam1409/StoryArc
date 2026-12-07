@@ -23,8 +23,8 @@ import { renderSettingsPanel, setupSettingsPanelEvents } from './lib/ui/settings
 import { updateKnowledgeStatus } from './lib/ui/knowledge-status.js';
 import { describeStoredPrompts, refreshPromptsDrawer } from './lib/ui/prompts.js';
 import { registerWandMenuEntry } from './lib/ui/wand-menu.js';
-import { updateProgress } from './lib/ui/progress.js';
-import { closeWizard } from './lib/ui/wizard.js';
+import { closeReplanNotices, pruneReplanNotices, syncReplanNotices, updateProgress } from './lib/ui/progress.js';
+import { closeWizard, isWizardOpen, showWizard } from './lib/ui/wizard.js';
 import { addRejectMenuEntry, closeRewriteOffer, showRewriteOffer } from './lib/ui/rejection-popup.js';
 import { clearMarksOfShownMessages } from './lib/knowledge/rejection.js';
 
@@ -103,6 +103,12 @@ async function onMessageReceived(messageIndex) {
         .catch(err => console.warn('[Story Arc] Memory batch failed:', err));
 }
 
+/** Open the Re-plan wizard from a toast only when no wizard is already open. */
+function openReplanFromNotice(arcId) {
+    if (isWizardOpen()) return;
+    return showWizard(arcId);
+}
+
 /**
  * Refresh UI after an unawaited watcher promise settles.
  * @param {Promise<import('./lib/knowledge/reply-watcher.js').WatchResult>} watchPromise
@@ -113,6 +119,7 @@ function handleWatchResult(watchPromise, failureText) {
         .then(({ ledgerChanged, beatsChanged, rewriteOffer }) => {
             if (ledgerChanged) updateKnowledgeStatus();
             if (beatsChanged) updateProgress();
+            if (isEnabled()) syncReplanNotices(openReplanFromNotice);
             if (rewriteOffer) return showRewriteOffer(rewriteOffer);
         })
         .catch(err => console.warn(`[Story Arc] ${failureText}`, err));
@@ -145,6 +152,7 @@ export async function onMessageDeleted(chatLength) {
     const marksDropped = dropPendingMarksFrom(chatLength);
     const completionsReopened = reopenCompletionsFrom(chatLength);
     const rulingsRemoved = removeRulingsFrom(chatLength);
+    pruneReplanNotices();
     if (completionsReopened || rulingsRemoved) updateProgress();
     if (marksDropped || completionsReopened || rulingsRemoved) await saveMetadata();
     if (await rollBackWatcherFrom(chatLength)) updateKnowledgeStatus();
@@ -163,6 +171,7 @@ export async function onMessageSwiped(messageIndex) {
     const swipedIndex = Number(messageIndex);
     const marksDropped = dropPendingMarksFrom(swipedIndex);
     const completionsReopened = reopenCompletionsFrom(swipedIndex);
+    pruneReplanNotices();
     if (completionsReopened) updateProgress();
     if (marksDropped || completionsReopened) await saveMetadata();
     handleWatchResult(watchAfterSwipe(swipedIndex), 'Watcher rollback after swipe failed:');
@@ -183,6 +192,7 @@ function onMessageEdited(messageIndex) {
 async function onChatChanged() {
     closeWizard();
     closeRewriteOffer();
+    closeReplanNotices();
     ensureChatState();
     await clearMarksOfShownMessages();
     const completionsReopened = reopenCompletionsFrom(chat.length);
@@ -190,6 +200,7 @@ async function onChatChanged() {
     const lastSentDropped = dropLastSentPastEnd(chat.length);
     if (completionsReopened || rulingsRemoved || lastSentDropped) await saveMetadata();
     updateProgress();
+    if (isEnabled()) syncReplanNotices(openReplanFromNotice);
     await rollBackWatcherFrom(chat.length);
     updateKnowledgeStatus();
 }
@@ -221,6 +232,7 @@ jQuery(async () => {
 
     ensureChatState();
     updateProgress();
+    if (isEnabled()) syncReplanNotices(openReplanFromNotice);
 
     console.log('[Story Arc] Extension loaded');
 });
