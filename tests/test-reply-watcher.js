@@ -88,6 +88,7 @@ describe('buildWatchReplyVariables — conditional tasks', () => {
         });
         assert.equal(vars.TASKS_CONTEXT, '');
         assert.ok(vars.TASKS_INSTRUCTIONS.includes('"present"'));
+        assert.ok(vars.TASKS_INSTRUCTIONS.includes('never places, locations, organizations'));
         assert.equal(vars.TASKS_INSTRUCTIONS.includes('"fulfilled"'), false);
         assert.equal(vars.TASKS_INSTRUCTIONS.includes('"isRewrite"'), false);
     });

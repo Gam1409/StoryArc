@@ -91,6 +91,82 @@ describe('applyMemoryBatchAnswer', () => {
         assert.equal(dougal.voiceAnchor, undefined);
         assert.equal(ledger.facts.length, 1);
         assert.equal(ledger.facts[0].text, 'Noor forged the harbour manifests');
+        const noorHolder = ledger.facts[0].holders.find(h => h.characterId === 'c_noor');
+        const ellieHolder = ledger.facts[0].holders.find(h => h.characterId === 'c_ellie');
+        assert.equal(noorHolder.how, 'witnessed');
+        assert.equal(noorHolder.toldBy, null);
+        assert.equal(ellieHolder.how, 'told');
+        assert.equal(ellieHolder.toldBy, 'c_noor');
+    });
+
+    it('adds toldBy to holders automatically on learned and holdersAdded so told facts never omit the speaker', () => {
+        const ledger = baseLedger();
+        ledger.facts.push({
+            id: 'f_existing',
+            text: 'The van tunnel holds 144 minutes.',
+            public: false,
+            holders: [{ characterId: 'c_vera', how: 'witnessed', toldBy: null, at: 5 }],
+        });
+
+        applyMemoryBatchAnswer({
+            ledger,
+            answer: {
+                learned: [
+                    { text: 'Permanent cradles sit under Greenwich.', holders: ['c_ellie'], how: 'told', toldBy: 'c_noor' },
+                ],
+                holdersAdded: [
+                    { factId: 'f_existing', holders: ['c_ellie'], how: 'told', toldBy: 'c_noor' },
+                ],
+            },
+            windowEnd: 25,
+            windowEndId: 'm25',
+        });
+
+        const learnedFact = ledger.facts.find(f => f.text === 'Permanent cradles sit under Greenwich.');
+        assert.deepEqual(
+            learnedFact.holders.map(h => [h.characterId, h.how, h.toldBy]),
+            [
+                ['c_ellie', 'told', 'c_noor'],
+                ['c_noor', 'witnessed', null],
+            ],
+        );
+
+        const existingFact = ledger.facts.find(f => f.id === 'f_existing');
+        assert.deepEqual(
+            existingFact.holders.map(h => [h.characterId, h.how, h.toldBy]),
+            [
+                ['c_vera', 'witnessed', null],
+                ['c_ellie', 'told', 'c_noor'],
+                ['c_noor', 'witnessed', null],
+            ],
+        );
+    });
+
+    it('does not add toldBy when no listener in holders resolves', () => {
+        const ledger = baseLedger();
+        ledger.facts.push({
+            id: 'f_existing',
+            text: 'The van tunnel holds 144 minutes.',
+            public: false,
+            holders: [{ characterId: 'c_vera', how: 'witnessed', toldBy: null, at: 5 }],
+        });
+
+        applyMemoryBatchAnswer({
+            ledger,
+            answer: {
+                learned: [
+                    { text: 'Secret told only to unnamed guard.', holders: ['a guard'], how: 'told', toldBy: 'c_noor' },
+                ],
+                holdersAdded: [
+                    { factId: 'f_existing', holders: ['a guard'], how: 'told', toldBy: 'c_noor' },
+                ],
+            },
+            windowEnd: 25,
+            windowEndId: 'm25',
+        });
+
+        assert.equal(ledger.facts.length, 1, 'no fact created when no listener resolves');
+        assert.deepEqual(ledger.facts[0].holders.map(h => h.characterId), ['c_vera']);
     });
 });
 
@@ -154,6 +230,40 @@ describe('buildKnowledgeBlock — slim depth-1 formatting', () => {
         assert.equal(block.includes('mayor resigned'), false, 'public fact skipped');
         assert.ok(block.includes('- Ellie hid the real key in her boot — known only to Ellie'), 'recent asymmetric secret kept');
         assert.ok(block.includes('- Ellie is Dice — known only to Ellie and Noor'), 'older secret kept');
+    });
+
+    it('matches talked-about characters by unambiguous surname while ignoring shared surnames, bare titles, and multi-word alias fragments', () => {
+        const ledger = {
+            characters: [
+                { id: 'c_lucy', name: 'Lucy', aliases: [], scenesSeen: 10 },
+                { id: 'c_martin', name: 'Martin Falk', aliases: [], scenesSeen: 10 },
+                { id: 'c_vera', name: 'Vera Savarin', aliases: [], scenesSeen: 5 },
+                { id: 'c_brenner', name: 'Doctor H. Brenner', aliases: ['Quiet Girl'], scenesSeen: 4 },
+                { id: 'c_kranz', name: 'Kranz, D.', aliases: [], scenesSeen: 2 },
+                { id: 'c_petra', name: 'Petra Kowalski', aliases: [], scenesSeen: 2 },
+                { id: 'c_gemma', name: 'Gemma Kowalski', aliases: [], scenesSeen: 2 },
+            ],
+            facts: [],
+            scene: { at: 10, present: ['c_lucy', 'c_martin'] },
+            sceneHistory: [],
+            meetings: [{ at: 10, present: ['c_lucy', 'c_martin', 'c_vera'] }],
+        };
+
+        const chatWithSurname = [
+            { is_user: true, mes: 'You will have to face Dr. Savarin and Kranz later — tell Kowalski the doctor and the girl called.' },
+        ];
+        const block = buildKnowledgeBlock(ledger, chatWithSurname, false, false);
+        assert.ok(block.includes('VERA SAVARIN (talked about)'), 'unique surname matched via Dr. Savarin');
+        assert.ok(block.includes('KRANZ, D. (talked about)'), 'comma-inverted surname matched via Kranz');
+        assert.equal(block.includes('DOCTOR H. BRENNER'), false, 'bare title "doctor" and alias fragment "girl" must not match Brenner');
+        assert.equal(block.includes('PETRA KOWALSKI'), false, 'shared surname Kowalski must not match Petra');
+        assert.equal(block.includes('GEMMA KOWALSKI'), false, 'shared surname Kowalski must not match Gemma');
+    });
+
+    it('batch memory prompt forbids negative-knowledge wording, non-person holders, and first-name merges', () => {
+        assert.ok(BATCH_TEMPLATE.includes('State each fact positively'));
+        assert.ok(BATCH_TEMPLATE.includes('people only — never places or organizations'));
+        assert.ok(BATCH_TEMPLATE.includes('Never merge two different people who merely share a first name'));
     });
 
     it('collapses off-scene facts into one boundary line when every other covered character holds zero restricted facts', () => {

@@ -494,6 +494,7 @@ describe('buildSignalInjection', () => {
         assert.ok(text.includes('\nCONTINUATION: Continue the story from the end of the most recent\n'));
         assert.ok(text.includes('Never restart the scene or re-narrate earlier turns'));
         assert.ok(text.includes('the last message was not written by the user.\n'));
+        assert.ok(text.includes('What has already happened in the chat and any out-of-character\ndirection from the player always win over the arc plan.\n'));
         assert.ok(text.includes('\nThe arc plan is invisible scaffolding. Never quote or reference its\n'));
         assert.ok(text.includes('beat ids, beat intentions, phase names, secrets, or upcoming beats'));
         assert.ok(text.includes('not in prose, and not in any journal'));
@@ -744,6 +745,22 @@ describe('triggers tied to a secret', () => {
         const plan = withChatLength(0, () => buildInjection([arc]));
 
         assert.ok(plan.includes('- IF she is pressed alone → her composure cracks'));
+    });
+
+    it('strips a leading "If " (including leading spaces) from trigger conditions so it never renders "IF If "', () => {
+        const arc = setupArc({
+            triggers: [
+                { id: 't1', condition: 'If Lucy confronts Vera.', action: 'Vera sets her pen down.', secret: '', fired: false },
+                { id: 't2', condition: '  if Martin lies', action: 'Lucy catches it.', secret: '', fired: false },
+            ],
+        });
+
+        const plan = withChatLength(0, () => buildInjection([arc]));
+
+        assert.ok(plan.includes('- IF Lucy confronts Vera. → Vera sets her pen down.'));
+        assert.ok(plan.includes('- IF Martin lies → Lucy catches it.'));
+        assert.equal(plan.includes('IF If '), false);
+        assert.equal(plan.includes('IF  if '), false);
     });
 });
 
