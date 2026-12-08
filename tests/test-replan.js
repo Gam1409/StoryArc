@@ -684,7 +684,7 @@ describe('buildArcSoFar', () => {
             'Secrets already revealed (established, do not restate):\n'
             + '- The creditor is her brother.\n'
             + '\n'
-            + 'Secrets not yet revealed (re-plan them freely: keep, rewrite or drop each, keeping its id when you keep or rewrite it; a secret with planted clues or fired triggers listed under it must be kept or rewritten so it still explains them):\n'
+            + 'Secrets not yet revealed (re-plan them freely: keep, rewrite or drop each, keeping its id when you keep or rewrite it; a secret with planted clues or fired triggers listed under it must be kept or rewritten so it still explains them; write a new clue only for a secret that has no planted clue yet, and never reword a planted one):\n'
             + '- [secret_2] The ledger is forged.\n'
             + '\n'
             + 'Escalation so far: old escalation\n',
@@ -715,7 +715,7 @@ describe('buildArcSoFar', () => {
         const text = buildArcSoFar(arc);
 
         assert.ok(text.includes(
-            'so it still explains them):\n'
+            'write a new clue only for a secret that has no planted clue yet, and never reword a planted one):\n'
             + '- [forged_ledger] The ledger is forged.\n'
             + '  Known to: Tomas, the clerk\n'
             + '  Planted clue: Ink that smells of almonds\n'
@@ -737,7 +737,7 @@ describe('buildArcSoFar', () => {
 
         const text = buildArcSoFar(arc);
 
-        assert.ok(text.includes('so it still explains them):\n- [forged_ledger] The ledger is forged.\n\nEscalation so far:'), text);
+        assert.ok(text.includes('never reword a planted one):\n- [forged_ledger] The ledger is forged.\n\nEscalation so far:'), text);
         assert.doesNotMatch(text, /torn contract|hangs up pale/);
     });
 
@@ -793,7 +793,7 @@ describe('buildArcSoFar', () => {
         const text = buildArcSoFar({ ...storedEpisode(), secrets: [], escalation: '' });
 
         assert.ok(text.includes('do not restate):\n(none)\n\nSecrets not yet revealed'), text);
-        assert.ok(text.includes('so it still explains them):\n(none)\n\nEscalation so far: (none recorded)\n'), text);
+        assert.ok(text.includes('never reword a planted one):\n(none)\n\nEscalation so far: (none recorded)\n'), text);
     });
 
     it('opens with the header, the re-planning instruction and the premise', () => {

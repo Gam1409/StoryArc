@@ -120,7 +120,7 @@ describe('prompt templates carry the genre slot', () => {
     });
 
     it('outline: secrets are optional', () => {
-        assert.ok(read('generate-arc.txt').includes('Secrets (0–5; empty list is fine when no mystery fits)'));
+        assert.ok(read('generate-arc.txt').includes('Secrets (0–3; none is fine, and one sharp secret beats three)'));
     });
 });
 

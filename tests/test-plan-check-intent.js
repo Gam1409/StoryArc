@@ -71,9 +71,16 @@ describe('check-plan.txt: four narrow jobs', () => {
 describe('generate-arc.txt: dilemmas that cost, PC agency, world facts that agree with the cast', () => {
     const outlineTemplate = read('generate-arc.txt');
 
-    it('pins PC agency rule', () => {
+    it('pins PC agency rule and player ownership of unknown PC backstory', () => {
         assert.ok(outlineTemplate.includes('2. PLAN THE WORLD, NOT THE PLAYER CHARACTER'));
         assert.ok(outlineTemplate.includes('never script what the player character will feel, choose or surrender to.'));
+        assert.ok(outlineTemplate.includes('What the story leaves unknown about the player character (their past, family, nature, what they own) is the player\'s to answer.'));
+    });
+
+    it('pins secrets as live agendas rather than coincidences or pre-solved mysteries', () => {
+        assert.ok(outlineTemplate.includes('what someone in this arc is doing or hiding on purpose right now'));
+        assert.ok(outlineTemplate.includes('A hidden connection counts only when someone arranged it'));
+        assert.ok(outlineTemplate.includes('hands the player character a new problem, never the answer to an old mystery.'));
     });
 
     it('pins real leverage and costly dilemmas', () => {
