@@ -28,12 +28,15 @@
 }
 
 .story-arc-drawer-actions .menu_button {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
     min-height: 30px;
     margin: 0;
     padding: 4px 12px;
     gap: 6px;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .story-arc-drawer-primary {
@@ -64,6 +67,7 @@
 
 .story-arc-drawer-group {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     margin-top: 14px;
     padding-top: 10px;
@@ -97,7 +101,9 @@
 }
 
 .story-arc-drawer-field label {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .story-arc-drawer-field .text_pole {

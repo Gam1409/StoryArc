@@ -8,5 +8,8 @@
     "author": "sfuchs",
     "version": "0.5.0",
     "homePage": "https://github.com/coragon77/StoryArc",
-    "license": "AGPL-3.0-or-later"
+    "license": "AGPL-3.0-or-later",
+    "i18n": {
+        "ru-ru": "i18n/ru-ru.json"
+    }
 }

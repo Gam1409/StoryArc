@@ -145,6 +145,7 @@
 
 .story-arc-wizard-steps {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
     margin: 0;
     padding: 0;
@@ -201,8 +202,16 @@
     background-color: var(--SmartThemeBlurTintColor);
 }
 
+.story-arc-wizard-controls .menu_button {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .story-arc-wizard-controls-end {
     display: flex;
+    min-width: 0;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;

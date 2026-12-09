@@ -37,7 +37,10 @@
 .am-head h2 { font-size: 18px; font-weight: 600; margin: 0 0 4px; line-height: 1.3; }
 .am-summary { margin: 0; color: var(--muted); line-height: 1.45; }
 .am-summary b { color: var(--fg); font-weight: 600; }
-.am-head-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.am-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 480px) {
+    .am-head { flex-direction: column; gap: 8px; }
+}
 .am .menu_button { padding: 4px 10px; min-height: 30px; gap: 6px; white-space: nowrap; }
 .am .menu_button:active { transform: translateY(1px); }
 .am .menu_button i { font-size: 13px; }

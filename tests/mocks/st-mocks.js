@@ -188,3 +188,9 @@ export async function hideChatMessageRange(start, end, unhide) {
         if (chat[index]) chat[index].is_system = !unhide;
     }
 }
+
+// --- /scripts/i18n.js mocks ---
+export const mockLocale = { data: {} };
+export function translate(text, key = text) {
+    return mockLocale.data[key] || text;
+}
